@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lecture_search import library
+from lecture_search import library, reader
 from lecture_search.cli import clock
 from lecture_search.search import Embedder, bm25, search
 
@@ -46,9 +46,10 @@ def add_up(row, starts, question):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", default="library")
-    parser.add_argument("--set", choices=["tune", "held-out", "fresh"], default="tune")
+    parser.add_argument("--set", choices=["tune", "held-out", "fresh", "final"], default="tune")
     parser.add_argument("--course", action="store_true", help="search all lectures at once, not only the right one")
     parser.add_argument("--misses", action="store_true", help="list the questions that were missed")
+    parser.add_argument("--reader", action="store_true", help="also score with the language model, some seconds per question")
     args = parser.parse_args()
 
     folders = {p.parent.name for p in Path(args.library).glob("*/vectors.npy")}
@@ -58,6 +59,9 @@ def main():
         "meaning": lambda q, r: by_score(r["vectors"] @ embedder.query(q), r["passages"]),
         "search": lambda q, r: search(q, [r], embedder, top=3),
     }
+    if args.reader:
+        model = reader.Reader(reader.find(download=True))
+        methods["reader"] = lambda q, r: search(q, [r], embedder, top=3, reader=model)
     tally = {m: [0] * 4 for m in methods}
     loaded, total, whole, course = {}, 0, None, [0] * 4
     for q in json.loads(QUESTIONS.read_text()):

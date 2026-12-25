@@ -46,10 +46,12 @@ def make_server(shelf, port=8000):
                 self.json(shelf.course())
             elif url.path == "/jobs":
                 self.json(shelf.jobs)
+            elif url.path == "/reader":
+                self.json({"ready": bool(shelf.reader)})
             elif url.path == "/search":
                 asked = parse_qs(url.query)
                 chosen = library.in_course(shelf.recordings, asked.get("course", [""])[0])
-                hits = search(asked.get("q", [""])[0], chosen, shelf.embedder)
+                hits = search(asked.get("q", [""])[0], chosen, shelf.embedder, reader=shelf.reader if "read" in asked else None)
                 for h in hits:
                     h["lines"] = [s for s in shelf.lines[h["recording"]] if h["start"] <= s["start"] and s["end"] <= h["end"]]
                 self.json(hits)
@@ -64,13 +66,16 @@ def make_server(shelf, port=8000):
                 self.send_error(404)
 
         def do_POST(self):
-            """Save an upload and queue it, or move or remove a recording. The header can't be sent by another website without asking first."""
+            """Save an upload and queue it, move or remove a recording, or get the model. The header can't be sent by another website without asking first."""
             url = urlparse(self.path)
             self.close_connection = True
             if not self.allowed():
                 return
-            if url.path not in ("/upload", "/move", "/remove") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
+            if url.path not in ("/upload", "/move", "/remove", "/reader") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
                 return self.send_error(403)
+            if url.path == "/reader":
+                shelf.get_reader()
+                return self.json({"ready": bool(shelf.reader)})
             asked = parse_qs(url.query)
             name, course = asked.get("name", [""])[0], asked.get("course", [""])[0]
             if url.path in ("/move", "/remove"):
