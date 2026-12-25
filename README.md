@@ -38,6 +38,8 @@ If you started it with `uvx`, put the rest of that line in front: `uvx --python 
 
 After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 
+For better first results, take the download offered under the results, or run `lecture-search reader`. It is a language model, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0), that reads the best six passages and has a say in which comes first. It is 4 GB, runs on your computer and needs about 5 GB of free memory. You still see results at once, and the order can change after some seconds (about 6 on a 4-core machine with no GPU).
+
 Search covers every recording you have added. To search only one, use `--in`, for example `lecture-search open --in lecture-1`. Audio files work too. They show the transcript instead of pictures.
 
 ## Put it on a website
@@ -50,19 +52,28 @@ The full search model is too big for a web page, so the exported page uses a sma
 
 ## How well it works so far
 
-Measured on ten 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There are 100 questions in [eval/questions.json](eval/questions.json), written from the captions or transcripts, each with the time or times its answer starts. A result is right if it starts within 30 seconds of one of those.
+Measured on fourteen 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There are 140 questions in [eval/questions.json](eval/questions.json), written from the captions or transcripts, each with the time or times its answer starts. A result is right if it starts within 30 seconds of one of those.
 
-Search was tuned on three lectures and 30 questions. These are the scores on the other seven lectures, 70 questions:
+The last 40 questions are the fairest test. They are about four lectures nothing was tuned on, and they were written before any search ran on those lectures, after every setting was fixed:
+
+| | First result is right | Right one in the top 3 |
+| --- | --- | --- |
+| Keywords only | 25 of 40 | 35 of 40 |
+| This search | 27 of 40 | 39 of 40 |
+| With the language model | 35 of 40 | 40 of 40 |
+
+Search was tuned on three other lectures and 30 questions. These are the scores on the remaining seven, 70 questions:
 
 | | First result is right | Right one in the top 3 | Strict: first | Strict: top 3 |
 | --- | --- | --- | --- | --- |
 | Keywords only | 45 of 70 | 58 of 70 | 38 | 51 |
 | This search | 54 of 70 | 64 of 70 | 42 | 60 |
+| With the language model | 57 of 70 | 66 of 70 | 46 | 63 |
 | This search, all ten lectures at once | 48 of 70 | 61 of 70 | 36 | 57 |
 
-The strict numbers count only the times written down before any search ran. That list missed places where the lecturer answers the same question again. So the first results of 16 methods, keywords and rejected ones included, were pooled and read without a label saying which method found them, and the ones that do answer the question were added (`also_right` in the file). Claude did the reading, not a person, and it had already seen this search's misses, so treat the higher numbers as less independent.
+The strict numbers count only the times written down before any search ran. That list missed places where the lecturer answers the same question again. So the first results of 16 methods, keywords and rejected ones included, were pooled and read without a label saying which method found them, and the ones that do answer the question were added (`also_right` in the file). Claude did the reading, not a person, and it had already seen this search's misses, so treat the higher numbers as less independent. The language model was not one of the 16, so its first results were not read this way and its 57 may be a little low.
 
-The first two rows search only the lecture the question is about. The 40 newest questions borrow more of the lecturer's own words, which helps the keyword row: on those alone the strict score is 24 first results, against 23 for this search. With the longer list it is 29 against 31.
+All but the last row search only the lecture the question is about. The 40 questions in the `fresh` set borrow more of the lecturer's own words, which helps the keyword row: on those alone the strict score is 24 first results, against 23 for this search. With the longer list it is 29 against 31.
 
 When the first result is wrong, it is usually the right topic at a later mention, a minute or two after the explanation starts.
 
@@ -70,13 +81,13 @@ Things that were tried and did not clearly help: five cross-encoder rerankers (t
 
 A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board. On GitHub's 3-core virtual M1 Mac, the whole thing took 12 minutes. A search takes under a second.
 
-To repeat the scores, add the ten lectures and run `python eval/run.py --course` with `--set held-out` and `--set fresh`.
+To repeat the scores, add the ten lectures and run `python eval/run.py --course` with `--set held-out` and `--set fresh`. For the last 40, use `--set final`, and add `--reader` for the language model.
 
 ## What doesn't work well
 
 - Handwriting is often misread, and formulas are mostly missed.
-- It has not been scored on lectures with slides, only on these ten with a blackboard.
-- The first result is wrong about one time in four, or two in five by the strict score, so look at the top three.
+- It has not been scored on lectures with slides, only on these fourteen with a blackboard.
+- Without the language model, the first result is wrong about one time in three or four, so look at the top three. With it, about one time in six.
 - It warns you when nothing matches well. On questions it wasn't tuned on, it caught 47 of 48 checks with unrelated ones and wrongly warned about 1 of 22 real ones (it doubted "is it for young people" in a meeting).
 - Speakers in a meeting are not told apart.
 - English only by default. Other languages need `--model small`, and the search model is still English.
