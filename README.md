@@ -44,35 +44,35 @@ Search covers every recording you have added. To search only one, use `--in`, fo
 
 The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. Only publish recordings you are allowed to share.
 
-The full search model is too big for a web page, so the exported page uses a smaller one, about 8 MB. On the 30 held-out questions, searching all six lectures, the right moment is first for 14 and in the top three for 21, against 16 and 25 for the full version. The YouTube player has only been tested against a stand-in, not YouTube itself.
+The full search model is too big for a web page, so the exported page uses a smaller one, about 8 MB. On 30 of the questions, searching six lectures at once, the right moment is first for 14 and in the top three for 21, against 16 and 25 for the full version. The YouTube player has only been tested against a stand-in, not YouTube itself.
 
 ## How well it works so far
 
-Measured on six 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There are 60 questions in [eval/questions.json](eval/questions.json), written from the captions, each with the time or times its answer starts. A result is right if it starts within 30 seconds of one of those.
+Measured on ten 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There are 100 questions in [eval/questions.json](eval/questions.json), written from the captions or transcripts, each with the time or times its answer starts. A result is right if it starts within 30 seconds of one of those.
 
-Search was tuned on three lectures. These are the scores on the other three, 30 questions:
+Search was tuned on three lectures and 30 questions. These are the scores on the other seven lectures, 70 questions:
 
 | | First result is right | Right one in the top 3 |
 | --- | --- | --- |
-| Keywords only | 14 of 30 | 21 of 30 |
-| This search | 19 of 30 | 26 of 30 |
-| This search, all six lectures at once | 16 of 30 | 25 of 30 |
+| Keywords only | 38 of 70 | 51 of 70 |
+| This search | 42 of 70 | 60 of 70 |
+| This search, all ten lectures at once | 36 of 70 | 57 of 70 |
 
-The first two rows search only the lecture the question is about.
+The first two rows search only the lecture the question is about. The 40 newest questions borrow more of the lecturer's own words, which helps the keyword row: on those alone it gets 24 first results right, against 23 for this search.
 
 When the first result is wrong, it is usually the right topic at a later mention, a minute or two after the explanation starts.
 
-Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, and stepping back to the start of a run of similar passages. Reading the board did not change these scores either. It is there for words that are written but never said.
+Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, stepping back to the start of a run of similar passages, and adding scores for single sentences and for a wider window. That last one looked better on the first 60 questions and then did nothing on the 40 new ones. Reading the board did not change these scores either. It is there for words that are written but never said.
 
 A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board. On GitHub's 3-core virtual M1 Mac, the whole thing took 12 minutes. A search takes under a second.
 
-To repeat the scores, add the six lectures and run `python eval/run.py --set held-out --course`.
+To repeat the scores, add the ten lectures and run `python eval/run.py --course` with `--set held-out` and `--set fresh`.
 
 ## What doesn't work well
 
 - Handwriting is often misread, and formulas are mostly missed.
-- It has not been scored on lectures with slides, only on these six with a blackboard.
-- The first result is wrong about a third of the time, so look at the top three.
+- It has not been scored on lectures with slides, only on these ten with a blackboard.
+- The first result is wrong about two times in five, so look at the top three.
 - It warns you when nothing matches well. On questions it wasn't tuned on, it caught 47 of 48 checks with unrelated ones and wrongly warned about 1 of 22 real ones (it doubted "is it for young people" in a meeting).
 - Speakers in a meeting are not told apart.
 - English only by default. Other languages need `--model small`, and the search model is still English.
