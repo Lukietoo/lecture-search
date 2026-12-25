@@ -1,0 +1,58 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ffmpeg -version || brew install ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+        shell: bash
+      - run: pytest -q
+
+  # The whole thing on a Mac: speak, record, transcribe, read the slide, search.
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: brew install ffmpeg
+      - run: pip install .
+      - name: Make a one minute talk with two slides
+        run: |
+          say -o a.aiff "Today we plan the garden. Tomatoes need at least six hours of sun, so they go by the south wall. Water them in the morning, close to the soil, and never on the leaves."
+          say -o b.aiff "Now the budget. The wood for the raised beds costs two hundred dollars. We can save money if we borrow a saw from the neighbors instead of renting one."
+          python - <<'PY'
+          import cv2, numpy as np
+          for name, text in [("a", "Tomatoes"), ("b", "Budget")]:
+              page = np.full((720, 1280, 3), 255, np.uint8)
+              cv2.putText(page, text, (120, 380), cv2.FONT_HERSHEY_SIMPLEX, 5, (0, 0, 0), 12)
+              cv2.imwrite(name + ".png", page)
+          PY
+          for x in a b; do
+            ffmpeg -v error -y -loop 1 -framerate 10 -i $x.png -i $x.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac -ar 44100 $x.mp4
+          done
+          printf "file a.mp4\nfile b.mp4\n" > parts.txt
+          ffmpeg -v error -y -f concat -safe 0 -i parts.txt -c copy talk.mp4
+      - run: time lecture-search add talk.mp4
+      - run: |
+          lecture-search ask "how much does the wood cost" | tee answer.txt
+          sed -n 2p answer.txt | grep -i "budget\|wood"
+          python -c "import json,glob; t=str(json.load(open(glob.glob('library/*/frames.json')[0]))['readings']); print(t); assert 'Budget' in t"
