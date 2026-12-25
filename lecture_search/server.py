@@ -62,13 +62,19 @@ def make_server(shelf, port=8000):
                 self.send_error(404)
 
         def do_POST(self):
-            """Save an upload and queue it. The header can't be sent by another website without asking first."""
+            """Save an upload and queue it, or remove a recording. The header can't be sent by another website without asking first."""
             url = urlparse(self.path)
             self.close_connection = True
             if not self.allowed():
                 return
-            if url.path != "/upload" or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
+            if url.path not in ("/upload", "/remove") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
                 return self.send_error(403)
+            if url.path == "/remove":
+                name = parse_qs(url.query).get("name", [""])[0]
+                if not shelf.find(name):
+                    return self.send_error(404)
+                shelf.remove(name)
+                return self.json(shelf.course())
             left = self.headers.get("Content-Length", "")
             if not left.isdigit() or int(left) == 0:
                 return self.send_error(400, "The file is empty")

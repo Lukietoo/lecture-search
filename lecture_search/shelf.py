@@ -86,6 +86,15 @@ class Shelf:
         self.waiting.put((job, path))
         return job
 
+    def remove(self, name):
+        """Forget a recording and delete what was made from it. A file added from the terminal stays where it is."""
+        recording = self.find(name)
+        self.recordings = [r for r in self.recordings if r is not recording]
+        media = Path(recording["media"])
+        if media.parent == self.uploads.resolve():
+            media.unlink(missing_ok=True)  # our copy; first, so a stop here can't bring the recording back
+        shutil.rmtree(recording["folder"])
+
     def work(self):
         while True:
             job, path = self.waiting.get()

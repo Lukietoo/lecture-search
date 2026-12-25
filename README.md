@@ -17,6 +17,8 @@ Then go to http://127.0.0.1:8000 and drop a recording on the page. It shows the 
 
 Everything stays in a `library` folder where you ran the command, including a copy of each recording you drop in.
 
+To see your recordings or remove one, click any picture on the wall (or any recording in the list). Removing one deletes that copy, but never a file you added from the terminal.
+
 You can also work from the terminal, which leaves the recording where it is:
 
 ```
