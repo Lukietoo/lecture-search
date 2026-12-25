@@ -1,5 +1,6 @@
 """lecture-search add VIDEO | ask QUESTION | open"""
 import argparse
+import json
 from pathlib import Path
 
 from . import library
@@ -9,6 +10,15 @@ from .search import Embedder, search
 def clock(seconds):
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def look(folder, media):
+    """Save pictures from the video and read the text in them."""
+    from .frames import Reader, frame_size, save
+    video = frame_size(media)
+    if video:
+        print("\nReading the slides or board")
+    save(media, folder, Reader() if video else None, lambda at: print(f"\r{clock(at)}", end="", flush=True))
 
 
 def main(argv=None):
@@ -35,23 +45,29 @@ def main(argv=None):
         words = transcribe(args.media, args.model,
                            lambda at, total: print(f"\r{clock(at)} of {clock(total)}", end="", flush=True),
                            partial)
-        folder = library.add(args.library, args.media, words, Embedder())
+        folder = library.add(args.library, args.media, words)
         partial.unlink(missing_ok=True)
+        look(folder, args.media)
+        library.index(folder, Embedder())
         print(f"\nAdded {folder.name}")
         return
     if args.command == "reindex":
         embedder = Embedder()
         for transcript in sorted(Path(args.library).glob("*/transcript.json")):
+            media = Path(json.loads(transcript.read_text())["media"])
+            if media.is_file() and not (transcript.parent / "frames.json").exists():
+                look(transcript.parent, media)
             library.index(transcript.parent, embedder)
             print(f"Indexed {transcript.parent.name}")
         return
-    recording = library.load(args.library, args.name)
+    recordings = library.load(args.library, args.name)
     if args.command == "ask":
-        for r in search(args.question, recording["passages"], recording["vectors"], Embedder(), top=3):
-            print(f"{clock(r['start'])}  {r['text'][:160]}")
+        titles = {r["name"]: r["title"] for r in recordings}
+        for r in search(args.question, recordings, Embedder(), top=3):
+            print(f"{titles[r['recording']]}, {clock(r['start'])}\n    {r['text'][:160]}")
         return
     from .server import make_server
-    server = make_server(recording, Embedder(), args.port)
+    server = make_server(recordings, Embedder(), args.port)
     print(f"Open http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     try:
         server.serve_forever()

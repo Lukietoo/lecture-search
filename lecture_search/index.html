@@ -4,101 +4,273 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lecture search</title>
 <style>
-  :root { --ink: #1b1c1a; --soft: #6c6f69; --line: #e2e3df; --mark: #ffd84d; }
+  :root { --ink: #1b1c1a; --soft: #6c6f69; --line: #e2e3df; --mark: #ffd84d; --back: #151614; }
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; }
+  html, body { height: 100%; overflow: hidden; }
   body { font: 16px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-         color: var(--ink); background: #fff; display: grid; grid-template-rows: auto 1fr; }
-  form { border-bottom: 1px solid var(--line); }
-  input { width: 100%; border: 0; outline: 0; padding: 22px 28px; font: inherit; font-size: 24px;
-          color: inherit; background: none; }
-  input::placeholder { color: #a3a69f; }
-  form:focus-within { border-color: var(--ink); }
-  main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); min-height: 0; }
-  .watch { background: #111; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
-  video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-  .strip { position: relative; height: 34px; background: #1d1f1d; cursor: pointer; }
-  .strip i { position: absolute; top: 9px; bottom: 9px; min-width: 5px; background: #6b6e67; }
-  .strip i.on { background: var(--mark); top: 4px; bottom: 4px; }
-  .strip b { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
-  .side { overflow-y: auto; border-left: 1px solid var(--line); }
-  .hit { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none;
-         border: 0; border-bottom: 1px solid var(--line); padding: 16px 24px; cursor: pointer; }
+         color: var(--ink); background: #fff; display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+  form { display: flex; align-items: center; background: #fff; z-index: 2; }
+  input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 20px 28px; font: inherit; font-size: 24px; color: inherit;
+          background: none; border-radius: 0; -webkit-appearance: none; }
+  input::placeholder { color: #8b8e87; }
+  form:focus-within { box-shadow: inset 0 -2px var(--ink); }
+  #clear { visibility: hidden; border: 0; background: none; font: inherit; color: var(--soft); padding: 12px 28px; cursor: pointer; }
+  .found #clear { visibility: visible; }
+  main { position: relative; background: var(--back); min-height: 0; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+  #view { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
+          opacity: 0; pointer-events: none; }
+  .found #view { opacity: 1; pointer-events: auto; transition: opacity .35s; }
+  .left { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .screen { min-height: 0; background: var(--back); }
+  video { display: block; width: 100%; height: 100%; object-fit: contain; }
+  #map { cursor: pointer; }
+  #hits { background: #fff; overflow-y: auto; overscroll-behavior: contain; }
+  .hit { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 16px; width: 100%; text-align: left; font: inherit;
+         color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 16px 20px; cursor: pointer; }
+  .hit.plain { grid-template-columns: 1fr; }
   .hit:hover { background: #f7f7f5; }
-  .hit time { font-variant-numeric: tabular-nums; font-weight: 600; display: block; }
-  .hit span { color: var(--soft); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .hit img { width: 128px; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #ddd; grid-row: span 2; }
+  .hit b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hit small { font-size: 14px; color: var(--soft); display: block; line-height: 1.35; }
+  .hit p { font-size: 15px; line-height: 1.45; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+           overflow: hidden; align-self: start; }
   .hit.on { box-shadow: inset 5px 0 var(--mark); }
-  .hit.on span { color: var(--ink); -webkit-line-clamp: 12; }
-  .hit .now { background: var(--mark); }
-  .note { padding: 18px 24px; color: var(--soft); }
+  .hit.on p { grid-column: 1 / -1; color: var(--ink); -webkit-line-clamp: 14; font-size: 16px; margin-top: 8px; }
+  .hit.on img { grid-row: auto; }
+  .now { background: var(--mark); }
+  .note { padding: 20px 24px; color: var(--soft); }
+  #tip { position: absolute; background: #fff; padding: 4px 10px; font-size: 14px; pointer-events: none; white-space: nowrap;
+         visibility: hidden; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 3px solid var(--mark); outline-offset: -3px; }
+  input:focus-visible { outline: 0; }
   @media (max-width: 760px) {
-    input { padding: 16px; font-size: 19px; }
-    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-    video { height: 56vw; }
-    .side { border-left: 0; }
+    input { padding: 15px 16px; font-size: 18px; }
+    #clear { padding: 12px 16px; }
+    #view { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .screen { height: min(56vw, 38dvh); }
+    .hit { padding: 14px 16px; grid-template-columns: 104px minmax(0, 1fr); }
+    .hit img { width: 104px; }
   }
 </style>
-<form role="search"><input name="q" autocomplete="off" autofocus aria-label="Ask about this recording"></form>
+<form role="search">
+  <input name="q" type="text" enterkeyhint="search" autocomplete="off" autofocus aria-label="Ask a question" placeholder="Ask a question">
+  <button id="clear" type="button">Clear</button>
+</form>
 <main>
-  <div class="watch"><video controls playsinline src="/media"></video><div class="strip"><b></b></div></div>
-  <div class="side" aria-live="polite"><p class="note"></p></div>
+  <canvas></canvas>
+  <div id="view">
+    <div class="left"><div class="screen"><video controls playsinline></video></div><div id="map"></div></div>
+    <div id="hits" aria-live="polite"></div>
+  </div>
+  <div id="tip"></div>
 </main>
 <script>
 const $ = s => document.querySelector(s);
-const video = $("video"), strip = $(".strip"), side = $(".side"), input = $("input");
-let lines = [], hits = [], current = -1;
+const main = $("main"), canvas = $("canvas"), pen = canvas.getContext("2d"), video = $("video");
+const input = $("input"), side = $("#hits"), map = $("#map"), tip = $("#tip");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let course = [], tiles = [], hits = [], current = null, moment = 0, moving = 0;
 
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
-const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const note = text => side.replaceChildren(make("p", "note", text));
+const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const found = () => document.body.classList.contains("found");
+const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 
-fetch("/info").then(r => r.json()).then(info => {
-  lines = info.lines; document.title = info.title;
-  input.placeholder = "Ask about " + info.title; note("Results show up here.");
-});
+// ---- Where every frame sits: a wall before a search, one thin row per recording after it.
 
-function show(i, play = true) {
-  current = i;
-  document.querySelectorAll(".hit, .strip i").forEach(e => e.classList.toggle("on", +e.dataset.i === i));
-  video.currentTime = hits[i].start;
-  if (play) video.play().catch(() => {});
+function wall(width, height) {
+  if (!tiles.length) return;
+  const ratio = tiles[0].tile[0] / tiles[0].tile[1];
+  let columns = Math.max(1, Math.round(Math.sqrt(tiles.length * width / height / ratio)));
+  while (Math.ceil(tiles.length / columns) * (width / columns / ratio) > height) columns++;
+  const w = width / columns, rows = Math.ceil(tiles.length / columns), h = height / rows;
+  tiles.forEach((t, i) => t.wall = [i % columns * w, Math.floor(i / columns) * h, w, h]);
+}
+
+const rowHeight = () => Math.max(5, Math.min(26, 170 / course.length));
+
+function rows() {
+  const box = map.getBoundingClientRect(), base = main.getBoundingClientRect(), h = rowHeight();
+  course.forEach((r, n) => r.row = [box.left - base.left, box.top - base.top + 8 + n * h, box.width, h - 2]);
+  for (const t of tiles) {
+    const [x, y, w, height] = t.of.row, from = t.time / t.of.duration, to = t.until / t.of.duration;
+    t.slot = [x + from * w, y, Math.max(1, (to - from) * w), height];
+  }
+}
+
+function layout() {
+  const scale = Math.min(devicePixelRatio || 1, 2), box = main.getBoundingClientRect();
+  canvas.width = box.width * scale; canvas.height = box.height * scale;
+  pen.setTransform(scale, 0, 0, scale, 0, 0);
+  map.style.height = course.length * rowHeight() + 16 + "px";
+  wall(box.width, box.height); rows(); draw();
+}
+
+function picture(t, [x, y, w, h], source = t.of.sheet) {
+  if (!source || !source.complete || !source.naturalWidth) return;
+  let [sw, sh] = t.tile, sx = t.index % t.of.columns * sw, sy = Math.floor(t.index / t.of.columns) * sh;
+  if (source !== t.of.sheet) { sx = sy = 0; sw = source.naturalWidth; sh = source.naturalHeight; }
+  const want = w / h, have = sw / sh;                       // crop, never squash
+  if (want < have) { const c = sh * want; sx += (sw - c) / 2; sw = c; } else { const c = sw / want; sy += (sh - c) / 2; sh = c; }
+  pen.drawImage(source, sx, sy, sw, sh, x, y, w, h);
 }
 
 function draw() {
-  strip.querySelectorAll("i").forEach(e => e.remove());
-  if (!hits.length) return note("Nothing in this recording matches.");
-  side.replaceChildren(...hits.map((h, i) => {
-    const b = make("button", "hit"), text = make("span");
-    b.dataset.i = i;
-    for (const l of lines) if (l.start >= h.start - .01 && l.end <= h.end + .01) {
-      const s = make("a", "", l.text + " "); s.dataset.start = l.start; s.dataset.end = l.end; text.append(s);
-    }
-    b.append(make("time", "", clock(h.start)), text); b.onclick = () => show(i); return b;
-  }));
-  hits.forEach((h, i) => { const m = make("i"); m.dataset.i = i;
-    m.style.left = 100 * h.start / video.duration + "%"; m.style.width = 100 * (h.end - h.start) / video.duration + "%"; strip.append(m); });
-  show(0);
+  const box = main.getBoundingClientRect(), p = moment;
+  pen.fillStyle = "#151614"; pen.fillRect(0, 0, box.width, box.height);
+  if (p > 0) for (const r of course) if (!r.times.length) { pen.globalAlpha = p; pen.fillStyle = "#33352f"; pen.fillRect(...r.row); }
+  for (const t of tiles) {
+    const wait = t.delay * .35, q = ease(Math.min(1, Math.max(0, (p - wait) / (1 - .35))));
+    const at = t.wall.map((a, k) => a + (t.slot[k] - a) * q);
+    pen.globalAlpha = 1 - q * (t.of === current ? 0 : .5);
+    picture(t, at);
+  }
+  pen.globalAlpha = 1;
+  if (p > .6) {
+    pen.globalAlpha = (p - .6) / .4;
+    hits.forEach((h, i) => {
+      const [x, y, w, height] = h.of.row; pen.fillStyle = "#ffd84d";
+      const grow = i === hits.on ? 2 : 0;
+      pen.fillRect(x + w * h.start / h.of.duration, y - grow, Math.max(4, w * (h.end - h.start) / h.of.duration), height + 2 * grow);
+    });
+    if (current && p === 1) { const [x, y, w, height] = current.row; pen.fillStyle = "#fff";
+      pen.fillRect(x + w * video.currentTime / current.duration - 1, y - 3, 2, height + 6); }
+    pen.globalAlpha = 1;
+  }
+  for (const f of flights) {                                 // the answers fly out of the wall to their places
+    const q = ease(p), at = f.from.map((a, k) => a + (f.to[k] - a) * q);
+    picture(f.tile, at, f.image.complete && f.image.naturalWidth ? f.image : f.tile.of.sheet);
+    if (q < 1) { pen.strokeStyle = "#ffd84d"; pen.lineWidth = 3; pen.strokeRect(...at); }
+  }
 }
 
-$("form").onsubmit = async e => {
-  e.preventDefault();
-  const q = input.value.trim(); if (!q) return;
+let flights = [];
+function move(to, done) {
+  cancelAnimationFrame(moving);
+  if (calm.matches || !tiles.length) { moment = to; flights = []; draw(); return done && done(); }
+  const from = moment, start = performance.now(), time = 1100;
+  (function step(now) {
+    const p = Math.min(1, Math.max(0, (now - start) / time));
+    moment = from + (to - from) * p; draw();
+    if (p < 1) moving = requestAnimationFrame(step); else { flights = []; draw(); done && done(); }
+  })(start);
+}
+
+// ---- Search
+
+const file = (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path;
+const frameAt = (r, time) => { let n = 0; while (n + 1 < r.times.length && r.times[n + 1] <= time) n++; return n; };
+
+function open(recording, time, play = true) {
+  if (current !== recording) {
+    current = recording; video.src = "/media/" + encodeURIComponent(recording.name);
+    if (recording.times.length) video.poster = file(recording, "frames/" + frameAt(recording, time) + ".jpg");
+    else video.removeAttribute("poster");
+  }
+  video.currentTime = time;
+  if (play) video.play().catch(() => {});
+}
+
+function choose(i, play = true) {
+  hits.on = i;
+  side.querySelectorAll(".hit").forEach((e, n) => e.classList.toggle("on", n === i));
+  open(hits[i].of, hits[i].start, play); draw();
+}
+
+function card(h, i) {
+  const b = make("button", "", "hit"), head = make("div"), text = make("p");
+  b.type = "button";
+  if (h.of.times.length) { const img = make("img"); img.alt = ""; img.src = h.image.src; b.append(img); }
+  else b.classList.add("plain");
+  head.append(make("b", clock(h.start)), make("small", h.of.title));
+  for (const l of h.lines) { const s = make("span", l.text + " "); s.dataset.start = l.start; s.dataset.end = l.end; text.append(s); }
+  b.append(head, text); b.onclick = () => choose(i);
+  return b;
+}
+
+async function ask(q) {
+  let answer;
   try {
     const r = await fetch("/search?q=" + encodeURIComponent(q));
     if (!r.ok) throw 0;
-    hits = await r.json(); draw();
-  } catch { note("Search stopped working. Is lecture-search still running in the terminal?"); }
-};
-strip.onclick = e => {
-  if (e.target.tagName === "I") return show(+e.target.dataset.i);
-  const box = strip.getBoundingClientRect();
-  video.currentTime = video.duration * (e.clientX - box.left) / box.width;
-};
+    answer = await r.json();
+  } catch { document.body.classList.add("found"); side.replaceChildren(make("p", "Search stopped. Is lecture-search still running in the terminal?", "note")); return; }
+  hits = answer.map(h => { const of = course.find(r => r.name === h.recording), image = new Image();
+    if (of.times.length) image.src = file(of, "frames/" + frameAt(of, h.start) + ".jpg");
+    return { ...h, of, image }; });
+  hits.on = 0; side.scrollTop = 0;
+  if (!hits.length) side.replaceChildren(make("p", "Nothing matches. Try other words.", "note"));
+  else side.replaceChildren(...hits.map(card));
+  const first = !found();
+  if (hits.length) choose(0, !first);
+  if (!first) return draw();
+  layout();
+  const base = main.getBoundingClientRect(), place = e => { const b = e.getBoundingClientRect(); return [b.left - base.left, b.top - base.top, b.width, b.height]; };
+  flights = hits.filter(h => h.of.times.length).map((h, i) => {
+    const tile = h.of.tiles[frameAt(h.of, h.start)];
+    let to = place(i ? side.children[hits.indexOf(h)].querySelector("img") : video);
+    if (!i) { const s = Math.min(to[2] / tile.tile[0], to[3] / tile.tile[1]), w = tile.tile[0] * s, k = tile.tile[1] * s;
+      to = [to[0] + (to[2] - w) / 2, to[1] + (to[3] - k) / 2, w, k]; }
+    return { tile, image: h.image, from: tile.wall, to };
+  }).reverse();
+  move(1, () => { document.body.classList.add("found"); if (hits.length) video.play().catch(() => {}); });
+}
+
+function clear() {
+  video.pause(); document.body.classList.remove("found"); input.value = ""; input.focus(); hits = []; move(0);
+}
+
+$("form").onsubmit = e => { e.preventDefault(); const q = input.value.trim(); if (q) ask(q); };
+$("#clear").onclick = clear;
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && found()) clear();
+  if (e.key === "/" && document.activeElement !== input) { e.preventDefault(); input.focus(); input.select(); }
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && found() && hits.length && document.activeElement === input) {
+    e.preventDefault(); const n = hits.on + (e.key === "ArrowDown" ? 1 : -1); if (hits[n]) { choose(n); side.children[n].scrollIntoView({ block: "nearest" }); } }
+});
+
+// ---- Pointing at the wall or at a row
+
+function under(e) {
+  const box = main.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+  if (found()) {
+    const r = course.find(r => y >= r.row[1] - 1 && y < r.row[1] + r.row[3] + 1 && x >= r.row[0] && x <= r.row[0] + r.row[2]);
+    return r && { of: r, time: (x - r.row[0]) / r.row[2] * r.duration, x, y };
+  }
+  const t = tiles.find(t => x >= t.wall[0] && x < t.wall[0] + t.wall[2] && y >= t.wall[1] && y < t.wall[1] + t.wall[3]);
+  return t && { of: t.of, time: t.time, x, y };
+}
+for (const area of [canvas, map]) {
+  area.onpointermove = e => {
+    const u = moment % 1 === 0 && under(e); tip.style.visibility = u ? "visible" : "hidden"; if (!u) return;
+    tip.textContent = clock(u.time) + "  " + u.of.title;
+    tip.style.left = Math.max(0, Math.min(u.x + 14, main.clientWidth - tip.offsetWidth)) + "px";
+    tip.style.top = Math.max(0, Math.min(u.y + (found() ? -38 : 18), main.clientHeight - tip.offsetHeight)) + "px";
+  };
+  area.onpointerleave = () => tip.style.visibility = "hidden";
+  area.onclick = e => { const u = under(e); if (!u) return;
+    if (!found()) { hits = []; side.replaceChildren(make("p", "Ask a question to search all of these recordings.", "note")); move(1, () => document.body.classList.add("found")); }
+    tip.style.visibility = "hidden"; open(u.of, u.time); draw(); };
+}
 video.ontimeupdate = () => {
-  $(".strip b").style.left = 100 * video.currentTime / video.duration + "%";
-  document.querySelectorAll(".hit.on a").forEach(a =>
-    a.classList.toggle("now", video.currentTime >= a.dataset.start - .15 && video.currentTime < a.dataset.end));
+  if (found()) draw();
+  side.querySelectorAll(".hit.on span").forEach(s =>
+    s.classList.toggle("now", hits[hits.on].of === current && video.currentTime >= s.dataset.start - .15 && video.currentTime < s.dataset.end));
 };
+
+fetch("/course").then(r => r.json()).then(list => {
+  course = list;
+  for (const r of course) {
+    r.sheet = new Image(); r.sheet.onload = draw;
+    if (r.times.length) r.sheet.src = file(r, "sheet.jpg");
+    r.tiles = r.times.map((time, index) => ({ of: r, time, index, tile: r.tile, until: r.times[index + 1] ?? r.duration, delay: Math.random() }));
+  }
+  tiles = course.flatMap(r => r.tiles);
+  input.placeholder = course.length === 1 ? "Ask about " + course[0].title : "Ask about these " + course.length + " recordings";
+  layout();
+  new ResizeObserver(layout).observe(main);
+});
 </script>
 </html>

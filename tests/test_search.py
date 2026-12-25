@@ -26,6 +26,10 @@ class FakeEmbedder:
         return self.documents([text])[0]
 
 
+def recording(name, parts, embedder):
+    return {"name": name, "passages": parts, "vectors": embedder.documents([p["text"] for p in parts])}
+
+
 def test_sentences_split_on_punctuation_and_keep_times():
     s = sentences(words("One two. Three four? Five"))
     assert [x["text"] for x in s] == ["One two.", "Three four?", "Five"]
@@ -66,7 +70,7 @@ def test_search_ranks_and_drops_overlaps():
     p = [{"start": 0, "end": 10, "text": "row row"}, {"start": 5, "end": 15, "text": "row column"},
          {"start": 20, "end": 30, "text": "dog"}]
     e = FakeEmbedder()
-    r = search("row", p, e.documents([x["text"] for x in p]), e)
+    r = search("row", [recording("a", p, e)], e)
     assert r[0]["start"] == 0
     assert all(x["start"] != 5 for x in r)
 
@@ -75,7 +79,23 @@ def test_search_ranks_and_drops_overlaps():
 def test_empty_questions_return_nothing(question):
     p = [{"start": 0, "end": 1, "text": "row"}]
     e = FakeEmbedder()
-    assert search(question, p, e.documents(["row"]), e) == []
+    assert search(question, [recording("a", p, e)], e) == []
+
+
+def test_the_same_moment_in_two_recordings_is_not_an_overlap():
+    e = FakeEmbedder()
+    p = [{"start": 0, "end": 10, "text": "row"}]
+    assert {r["recording"] for r in search("row", [recording("a", p, e), recording("b", p, e)], e)} == {"a", "b"}
+
+
+def test_board_text_counts_as_a_keyword():
+    e = FakeEmbedder()
+    p = [{"start": 0, "end": 10, "text": "dog"}, {"start": 20, "end": 30, "text": "dog", "board": ["Permutation P"]}]
+    assert search("permutation", [recording("a", p, e)], e)[0]["start"] == 20
+
+
+def test_lecture_2_comes_before_lecture_14():
+    assert sorted(["lecture-14", "lecture-2"], key=library.natural) == ["lecture-2", "lecture-14"]
 
 
 @pytest.mark.parametrize("header,expected", [
@@ -85,35 +105,51 @@ def test_byte_range(header, expected):
     assert byte_range(header, 100) == expected
 
 
+def make_library(root, media, text):
+    folder = library.add(root, media, words(text))
+    library.index(folder, FakeEmbedder())
+    return folder
+
+
 def test_add_load_and_serve(tmp_path):
     media = tmp_path / "My Talk.mp4"
     media.write_bytes(bytes(range(100)))
-    e = FakeEmbedder()
-    library.add(tmp_path / "lib", media, words("The row picture. " * 20 + "The dog barks. " * 40), e)
-    recording = library.load(tmp_path / "lib")
-    assert recording["name"] == "my-talk"
-    server = make_server(recording, e, port=0)
+    folder = make_library(tmp_path / "lib", media, "The row picture. " * 20 + "The dog barks. " * 40)
+    (folder / "sheet.jpg").write_bytes(b"jpg")
+    server = make_server(library.load(tmp_path / "lib"), FakeEmbedder(), port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
+        assert json.load(urllib.request.urlopen(base + "/course"))[0]["name"] == "my-talk"
         hits = json.load(urllib.request.urlopen(base + "/search?q=dog"))
-        assert "dog" in hits[0]["text"]
-        request = urllib.request.Request(base + "/media", headers={"Range": "bytes=10-14"})
+        assert "dog" in hits[0]["text"] and hits[0]["lines"]
+        request = urllib.request.Request(base + "/media/my-talk", headers={"Range": "bytes=10-14"})
         with urllib.request.urlopen(request) as r:
             assert r.status == 206 and r.read() == bytes([10, 11, 12, 13, 14])
+        assert urllib.request.urlopen(base + "/files/my-talk/sheet.jpg").read() == b"jpg"
+        for bad in ("/etc/passwd", "/media/nope", "/files/my-talk/transcript.json", "/files/my-talk/..%2F..%2Fx.jpg"):
+            with pytest.raises(urllib.error.HTTPError):
+                urllib.request.urlopen(base + bad)
+        media.unlink()
         with pytest.raises(urllib.error.HTTPError):
-            urllib.request.urlopen(base + "/etc/passwd")
+            urllib.request.urlopen(base + "/media/my-talk")
     finally:
         server.shutdown()
 
 
 def test_index_can_be_rebuilt_from_the_transcript(tmp_path):
-    folder = library.add(tmp_path, tmp_path / "x.mp4", words("The row picture. " * 30), FakeEmbedder())
+    folder = make_library(tmp_path, tmp_path / "x.mp4", "The row picture. " * 30)
     (folder / "vectors.npy").unlink()
     library.index(folder, FakeEmbedder())
-    assert len(library.load(tmp_path)["vectors"]) == len(library.load(tmp_path)["passages"])
+    r = library.load(tmp_path)[0]
+    assert len(r["vectors"]) == len(r["passages"])
 
 
 def test_no_speech_is_an_error(tmp_path):
     with pytest.raises(SystemExit):
-        library.add(tmp_path, tmp_path / "x.mp4", [], FakeEmbedder())
+        library.add(tmp_path, tmp_path / "x.mp4", [])
+
+
+def test_empty_library_says_what_to_do(tmp_path):
+    with pytest.raises(SystemExit, match="add"):
+        library.load(tmp_path)

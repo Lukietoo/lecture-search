@@ -1,8 +1,8 @@
 # lecture-search
 
-Ask a question about a long recording and jump to the moment that answers it.
+Ask a question about a whole set of recordings and jump to the moment that answers it.
 
-It transcribes the recording on your computer, splits the transcript into short passages, and ranks them by meaning and by keywords. Nothing is uploaded and there is nothing to pay for. The first run downloads two models, one for speech and one for search.
+It transcribes the recording on your computer, splits the transcript into short passages, and ranks them by meaning and by keywords. It also keeps a picture of each change on screen and reads the writing in it, so words on a slide or board count as keywords. Nothing is uploaded and there is nothing to pay for. The first run downloads the models for speech and search.
 
 ## Run it
 
@@ -18,9 +18,9 @@ Then go to http://127.0.0.1:8000. To search from the terminal, use `lecture-sear
 
 If you stop a transcription, run the same `add` command again and it continues from the last five-minute chunk.
 
-After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts.
+After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 
-If you have added more than one recording, choose one with `--in`, for example `lecture-search open --in lecture-1`.
+Search covers every recording you have added. To search only one, use `--in`, for example `lecture-search open --in lecture-1`. Audio files work too, without the pictures.
 
 ## How well it works so far
 
@@ -32,20 +32,22 @@ Search was tuned on three lectures. These are the scores on the other three, 30 
 | --- | --- | --- |
 | Keywords only | 14 of 30 | 21 of 30 |
 | This search | 19 of 30 | 26 of 30 |
+| This search, all six lectures at once | 16 of 30 | 25 of 30 |
+
+The first two rows search only the lecture the question is about.
 
 When the first result is wrong, it is usually the right topic at a later mention, a minute or two after the explanation starts.
 
-Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, and stepping back to the start of a run of similar passages.
+Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, and stepping back to the start of a run of similar passages. Reading the board did not change these scores either. It is there for words that are written but never said.
 
-A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU.
+A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board.
 
-To repeat the scores, add the six lectures and run `python eval/run.py --set held-out`.
+To repeat the scores, add the six lectures and run `python eval/run.py --set held-out --course`.
 
 ## What doesn't work well
 
-- It only searches speech. What is written on the board or slides is ignored.
+- Handwriting is often misread, and formulas are mostly missed.
 - The first result is wrong about a third of the time, so look at the top three.
-- It searches one recording at a time.
 - English only by default. Other languages need `--model small`, and the search model is still English.
 
 ## Tests
