@@ -329,7 +329,7 @@ function card(h, i) {
 // The question is kept in the address, so Back, reload and a bookmark all work. "/" means a video opened from the wall.
 const asked = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
 function remember(q) {
-  if (q !== asked()) try { history.pushState(null, "", q ? "#" + encodeURIComponent(q) : location.pathname + location.search); } catch {}
+  if (q !== asked()) try { history.pushState(null, "", location.pathname + location.search + (q ? "#" + encodeURIComponent(q) : "")); } catch {}
 }
 function recall() {
   const q = asked();

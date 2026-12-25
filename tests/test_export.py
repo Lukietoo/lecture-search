@@ -42,7 +42,7 @@ def recordings(tmp_path):
 
 def test_export_writes_a_whole_site(tmp_path, words, recordings):
     out = export(recordings, tmp_path / "site", words)
-    assert '<script src="site.js"></script>' in (out / "index.html").read_text()
+    assert '<script src="site.js"><\\/script>' in (out / "index.html").read_text()
     assert (out / "files/a/media.mp3").read_bytes() == b"sound"
     assert (out / "words.bin").stat().st_size == words.table.size
 

@@ -16,6 +16,13 @@ SIZE = 128             # half of each vector. All 256 numbers scored the same on
 KEYWORD_WEIGHT = 0.5   # set on the tuning half of eval/questions.json
 WEAK = 0.48            # real questions scored 0.55 or more, most unrelated ones 0.44 or less
 HERE = Path(__file__).parent
+# Some hosts serve the folder at /demo, not /demo/, and then its files look one level too high. The page
+# writes the tag for site.js itself, because a plain tag would be fetched before the base is set.
+SCRIPTS = r"""<script>
+if (!/\/$|\.\w+$/.test(location.pathname)) document.head.append(Object.assign(document.createElement("base"), { href: location.pathname + "/" }));
+document.write('<script src="site.js"><\/script>');
+</script>
+"""
 
 
 def export(recordings, out, words, youtube=None, credit="", credit_url="", examples=()):
@@ -55,6 +62,6 @@ def export(recordings, out, words, youtube=None, credit="", credit_url="", examp
          "weight": KEYWORD_WEIGHT, "weak": WEAK, "credit": {"text": credit, "url": credit_url}, "examples": list(examples)}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     shutil.copy(HERE / "site.js", out)
     page = (HERE / "index.html").read_text(encoding="utf-8")
-    (out / "index.html").write_text(re.sub(r"<script>", '<script src="site.js"></script>\n<script>', page, count=1),
+    (out / "index.html").write_text(re.sub(r"<script>", lambda _: SCRIPTS + "<script>", page, count=1),
                                     encoding="utf-8")
     return out
