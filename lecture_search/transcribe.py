@@ -38,6 +38,16 @@ def fingerprint(path, model):
     return [stat.st_size, stat.st_mtime_ns, model]
 
 
+def downloaded(model):
+    """Whether the speech model is already on this computer."""
+    from faster_whisper.utils import download_model
+    try:
+        download_model(model, local_files_only=True)
+        return True
+    except Exception:
+        return False
+
+
 def transcribe(path, model="small.en", on_progress=None, partial=None, whisper=None):
     """Return a list of [start, end, word] for the whole recording.
 

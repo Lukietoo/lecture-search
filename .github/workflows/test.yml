@@ -58,11 +58,16 @@ jobs:
           done
           printf "file a.mp4\nfile b.mp4\n" > parts.txt
           ffmpeg -v error -y -f concat -safe 0 -i parts.txt -c copy talk.mp4
-      - run: time lecture-search add talk.mp4
+      - run: time lecture-search --library library add talk.mp4
       - run: |
           lecture-search ask "how much does the wood cost" | tee answer.txt
           sed -n 2p answer.txt | grep -iE "budget|wood"
           python -c "import json,glob; t=str(json.load(open(glob.glob('library/*/frames.json')[0]))['readings']); print(t); assert 'Budget' in t"
+      - name: Run it without installing, the way the README says
+        run: |
+          pip install uv
+          uvx --python 3.13 --from . lecture-search --library library ask "how much does the wood cost" | tee answer.txt
+          grep -iE "budget|wood" answer.txt
       - name: Use the page in Safari's and Firefox's engines
         run: |
           pip install playwright

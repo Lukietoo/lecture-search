@@ -63,7 +63,7 @@ def ask(page, question):
 def main(talk, question, engines):
     talk = Path(talk)
     with tempfile.TemporaryDirectory() as library, sync_playwright() as p:
-        server = subprocess.Popen(["lecture-search", "--library", library, "open", "--port", "8765"])
+        server = subprocess.Popen(["lecture-search", "--library", library, "open", "--port", "8765", "--no-browser"])
         try:
             wait_for_server()
             for n, engine in enumerate(engines):
