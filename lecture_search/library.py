@@ -1,4 +1,4 @@
-"""One folder per recording: transcript.json, passages.json, vectors.npy."""
+"""One folder per recording: transcript.json, passages.json, vectors.npy, and course.txt if it is in a course."""
 import json
 import re
 import subprocess
@@ -37,6 +37,28 @@ def add(root, media, words):
     return folder
 
 
+def course_of(folder):
+    path = Path(folder) / "course.txt"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def set_course(folder, course):
+    """Put a recording in a course, or in none with ""."""
+    course = " ".join(course.split())[:80]
+    path = Path(folder) / "course.txt"
+    if course:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(course, encoding="utf-8")
+    else:
+        path.unlink(missing_ok=True)
+    return course
+
+
+def in_course(recordings, course):
+    """The recordings of one course, or all of them with ""."""
+    return [r for r in recordings if r["course"] == course] if course else list(recordings)
+
+
 def index(folder, embedder):
     """Build the searchable files from the transcript, and from what was written, if it was read."""
     parts = passages(sentences(json.loads((folder / "transcript.json").read_text())["words"]))
@@ -72,7 +94,7 @@ def load_one(folder):
     frames = json.loads(pictures.read_text()) if pictures.exists() else {"times": [], "tile": None, "columns": 1}
     parts = json.loads((folder / "passages.json").read_text())
     duration = max([info.get("duration") or 0, parts[-1]["end"], *frames["times"][-1:]])
-    return {"name": folder.name, "folder": folder, "title": info["title"], "media": info["media"],
+    return {"name": folder.name, "folder": folder, "title": info["title"], "course": course_of(folder), "media": info["media"],
             "duration": duration, "words": info["words"], "passages": parts,
             "vectors": np.load(folder / "vectors.npy"),
             "times": frames["times"], "tile": frames["tile"], "columns": frames["columns"]}

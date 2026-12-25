@@ -9,7 +9,7 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; overflow: hidden; }
   body { font: 16px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-         color: var(--ink); background: #fff; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; height: 100dvh; }
+         color: var(--ink); background: #fff; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); height: 100dvh; }
   #try { position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: flex; gap: 8px; padding: 14px 28px; overflow-x: auto; scrollbar-width: none; }
   #try button { flex: none; border: 0; background: #fff; color: var(--ink); font: inherit; padding: 8px 14px; cursor: pointer; }
   #try button:hover { background: var(--mark); }
@@ -32,6 +32,9 @@
   input[name=q] { flex: 1; min-width: 0; border: 0; outline: 0; padding: 20px 28px; font: inherit; font-size: 24px; color: inherit;
           background: none; border-radius: 0; -webkit-appearance: none; }
   input::placeholder { color: #8b8e87; }
+  #which, #fresh { flex: none; max-width: 240px; margin-left: 28px; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--soft); border-radius: 0; padding: 4px 0; }
+  #which { cursor: pointer; text-overflow: ellipsis; }
+  #which + input[hidden], #which[hidden] { display: none; }
   form:focus-within { box-shadow: inset 0 -2px var(--ink); }
   #clear { visibility: hidden; border: 0; background: none; font: inherit; color: var(--soft); padding: 12px 28px; cursor: pointer; }
   .found #clear { visibility: visible; }
@@ -82,6 +85,9 @@
   .shelf button + button { font-size: 14px; color: var(--soft); text-decoration: underline; }
   .shelf button + button + button { padding-left: 0; }
   .shelf small { margin-left: 12px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .shelf select { flex: none; max-width: 130px; margin-right: 8px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--soft); cursor: pointer; }
+  .shelf b { flex: 1; min-width: 0; padding: 14px 20px; font-weight: 600; }
+  .shelf input { flex: 1; min-width: 0; margin: 10px 20px; font: inherit; padding: 4px 0; border: 0; border-bottom: 1px solid var(--soft); }
   .shelf.on { box-shadow: inset 5px 0 var(--mark); }
   .note { padding: 20px 24px; color: var(--soft); }
   #tip { position: absolute; background: #fff; padding: 4px 10px; font-size: 14px; pointer-events: none; white-space: nowrap;
@@ -90,8 +96,12 @@
   input:focus-visible { outline: 0; }
   @media (max-width: 760px) {
     input[name=q] { padding: 15px 16px; font-size: 18px; }
+    #which, #fresh { max-width: 34vw; margin-left: 16px; }
+    .found #which { max-width: 26vw; }
+    #clear { display: none; }
+    .found #clear { display: block; }
+    #add span { display: none; }
     #clear, #add { padding: 12px 16px; }
-    #add { white-space: nowrap; }
     #work div { padding: 10px 16px; }
     #try { padding: 12px 16px; }
     footer { padding: 8px 16px; font-size: 12px; }
@@ -105,9 +115,12 @@
   }
 </style>
 <form role="search">
+  <select id="which" aria-label="Course" hidden></select>
+  <input id="fresh" type="text" maxlength="80" autocomplete="off" aria-label="Name of the new course" placeholder="Course name" hidden>
   <input name="q" type="text" enterkeyhint="search" autocomplete="off" autofocus aria-label="Ask a question" placeholder="Ask a question">
+  <button hidden></button> <!-- with two text boxes, Enter only works if there is a submit button -->
   <button id="clear" type="button">Clear</button>
-  <button id="add" type="button">Add recording</button>
+  <button id="add" type="button" aria-label="Add recording">Add<span> recording</span></button>
   <input id="picker" type="file" accept="audio/*,video/*,.mkv" multiple hidden>
 </form>
 <main>
@@ -127,6 +140,7 @@ const main = $("main"), canvas = $("canvas"), pen = canvas.getContext("2d");
 let video = $("video");
 const input = $("input[name=q]"), side = $("#hits"), map = $("#map"), tip = $("#tip"), script = $("#script");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let everything = [], chosen = "";                               // every recording, and the course picked in the menu ("" is all of them)
 let course = [], tiles = [], hits = [], current = null, moment = 0, moving = 0;
 
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
@@ -168,7 +182,7 @@ function layout() {
 }
 
 function pack(r) {                                             // copy the pictures in use to a canvas: drawing from a big jpg is slow
-  if (!r.sheet.complete || !r.sheet.naturalWidth || !r.tiles.length) return;
+  if (!r.sheet.complete || !r.sheet.naturalWidth || !r.tiles?.length) return;
   const [w, h] = r.tile, c = make("canvas"), to = c.getContext("2d");
   c.width = Math.min(r.tiles.length, 20) * w; c.height = Math.ceil(r.tiles.length / 20) * h;
   r.tiles.forEach((t, n) => {
@@ -219,7 +233,7 @@ function draw() {
       const grow = i === hits.on ? 2 : 0;
       pen.fillRect(x + w * h.start / h.of.duration, y - grow, Math.max(4, w * (h.end - h.start) / h.of.duration), height + 2 * grow);
     });
-    if (current && p === 1) { const [x, y, w, height] = current.row; pen.fillStyle = "#fff";
+    if (p === 1 && course.includes(current)) { const [x, y, w, height] = current.row; pen.fillStyle = "#fff";
       pen.fillRect(x + w * video.currentTime / current.duration - 1, y - 3, 2, height + 6); }
     pen.globalAlpha = 1;
   }
@@ -256,17 +270,16 @@ function move(to, done) {
 // ---- Search
 
 const json = async path => { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); };
+const send = async path => { const r = await fetch(path, { method: "POST", headers: { "X-Lecture-Search": "1" } }); if (!r.ok) throw new Error(r.status); return r.json(); };
 const source = typeof site === "object" ? site : {              // an exported page brings its own, in site.js
   course: () => json("/course"),
-  ask: q => json("/search?q=" + encodeURIComponent(q)),
+  ask: (q, course) => json("/search?q=" + encodeURIComponent(q) + "&course=" + encodeURIComponent(course)),
   lines: r => json("/lines/" + encodeURIComponent(r.name)),
   file: (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path,
   media: r => "/media/" + encodeURIComponent(r.name),
   jobs: () => json("/jobs"),
-  remove: async r => {
-    const answer = await fetch("/remove?name=" + encodeURIComponent(r.name), { method: "POST", headers: { "X-Lecture-Search": "1" } });
-    if (!answer.ok) throw new Error(answer.status); return answer.json();
-  },
+  remove: r => send("/remove?name=" + encodeURIComponent(r.name)),
+  move: (r, course) => send("/move?name=" + encodeURIComponent(r.name) + "&course=" + encodeURIComponent(course)),
 };
 const file = source.file;
 const frameAt = (r, time) => { let n = 0; while (n + 1 < r.times.length && r.times[n + 1] <= time) n++; return n; };
@@ -343,7 +356,7 @@ async function ask(q) {
   remember(q); document.title = q + " | Lecture search"; document.body.classList.add("busy");
   let answer;
   try {
-    answer = await source.ask(q);
+    answer = await source.ask(q, chosen);
     if (mine !== latest) return;                               // cleared, or asked something else, while waiting
   } catch { if (mine !== latest) return; document.body.classList.add("found"); side.replaceChildren(make("p", "Search stopped. Is lecture-search still running in the terminal?", "note")); return; }
   hits = answer.map(h => { const of = course.find(r => r.name === h.recording), image = new Image();
@@ -428,10 +441,21 @@ function start() {
 }
 
 function contents() {                                          // beside a video opened without a question
-  side.replaceChildren(make("p", "Ask a question to search " + (course.length > 1 ? "all of these recordings." : "this recording."), "note"), ...course.map(r => {
+  side.replaceChildren(make("p", "Ask a question to search " + (course.length > 1 ? "all of these recordings." : "this recording."), "note"), ...chosen && source.move ? [heading()] : [], ...course.map(r => {
     const row = make("div", "", "shelf"), b = make("button", r.title);
     b.type = "button"; b.append(make("small", clock(r.duration))); b.onclick = () => { open(r, 0); draw(); };
     row.recording = r; row.classList.toggle("on", r === current); row.append(b);
+    if (source.move) {
+      const to = make("select"); to.setAttribute("aria-label", "Course for " + r.title);
+      to.append(new Option("No course", ""), ...courses().map(c => new Option(c, c)), new Option("New course\u2026", NEW)); to.value = r.course;
+      const go = async name => { try { shelve(await source.move(r, name)); } catch {} contents(); draw(); };
+      to.onchange = () => {
+        if (to.value !== NEW) return go(to.value);
+        const box = make("input"); box.maxLength = 80; box.placeholder = "Course name"; box.setAttribute("aria-label", "Name of the new course");
+        to.replaceWith(box); box.focus(); typed(box, name => name ? go(name) : contents());
+      };
+      row.append(to);
+    }
     if (source.remove) {
       const no = make("button", "Remove"); no.type = "button"; no.setAttribute("aria-label", "Remove " + r.title); row.append(no);
       no.onclick = () => {
@@ -448,17 +472,65 @@ function contents() {                                          // beside a video
   }));
 }
 
+function heading() {                                          // the course's name, which can be changed
+  const row = make("div", "", "shelf"), name = make("b", chosen), change = make("button", "Rename"); change.type = "button"; row.append(name, change);
+  change.onclick = () => {
+    const box = make("input"); box.value = chosen; box.maxLength = 80; box.setAttribute("aria-label", "Name of the course"); name.replaceWith(box); change.remove(); box.select();
+    typed(box, async to => {
+      if (!to || to === chosen) return contents();
+      try {
+        let list = everything; for (const r of course) list = await source.move(r, to);
+        chosen = to; keep(); shelve(list); contents(); draw();
+      } catch { contents(); }
+    });
+  };
+  return row;
+}
+
+// ---- Courses. A course is a name some recordings share, so an empty one is only kept here until something is added.
+
+const which = $("#which"), fresh = $("#fresh"), NEW = "\n";      // no course can have this name
+const courses = () => [...new Set([...everything.map(r => r.course), chosen])].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+const keep = () => { try { localStorage.setItem("course", chosen); } catch {} };
+
+function typed(box, done) {                                    // Enter or leaving the box accepts, Escape gives up
+  let over = false;
+  const end = text => { if (over) return; over = true; done(text.replace(/\s+/g, " ").trim()); };
+  box.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); end(box.value); } if (e.key === "Escape") end(""); };
+  box.onblur = () => end(box.value);
+}
+
+function menu() {
+  const all = courses();
+  which.replaceChildren(new Option("All recordings", ""), ...all.map(c => new Option(c, c)), ...source.move ? [new Option("New course\u2026", NEW)] : []);
+  which.value = chosen; which.hidden = !fresh.hidden || !(all.length || source.move && everything.length);
+}
+
+function pick(name) {
+  chosen = name; keep(); shelve(everything);
+  const q = input.value.trim();
+  if (found() && q && course.length) ask(q); else if (found()) clear(); else input.focus();
+}
+
+which.onchange = () => {
+  if (which.value !== NEW) return pick(which.value);
+  which.hidden = true; fresh.hidden = false; fresh.value = ""; fresh.focus();
+  typed(fresh, name => { fresh.hidden = true; if (name) pick(name); else menu(); });
+};
+
 // ---- The recordings. Called again whenever one is added.
 
 function shelve(list) {
   const before = tiles;
-  course = list.map(r => {
-    const old = course.find(o => o.name === r.name);
-    if (old) return old;
+  everything = list.map(r => {
+    const old = everything.find(o => o.name === r.name);
+    if (old) { old.course = r.course; return old; }
     r.sheet ||= new Image(); r.sheet.onload = () => { pack(r); draw(); };
     if (r.times.length && !r.sheet.src) r.sheet.src = file(r, "sheet.jpg");
     return r;
   });
+  course = chosen ? everything.filter(r => r.course === chosen) : everything;
+  menu();
   const step = Math.max(1, course.reduce((n, r) => n + r.times.length, 0) / 1500);   // more pictures than this are too small to see
   for (const r of course) {
     const keep = r.times.map((_, i) => i).filter(i => !i || Math.floor(i / step) !== Math.floor((i - 1) / step));
@@ -472,7 +544,7 @@ function shelve(list) {
     const list = make("div"); list.id = "list";
     if (!course.length) {
       const b = make("button", "Choose a recording"); b.type = "button"; b.className = "choose"; b.onclick = () => picker.click();
-      list.append(make("p", "Drop a lecture, meeting or podcast here."), b); list.className = "empty";
+      list.append(make("p", chosen ? "Drop the recordings for " + chosen + " here." : "Drop a lecture, meeting or podcast here."), b); list.className = "empty";
     }
     list.append(...course.map(r => { const b = make("button", r.title); b.append(make("small", clock(r.duration))); b.onclick = () => { start(); remember("/"); open(r, 0); }; return b; }));
     main.append(list);
@@ -495,6 +567,8 @@ source.course().then(list => {
     if (url) link.href = url;
     $("footer").append(link);
   }
+  try { chosen = localStorage.getItem("course") || ""; } catch {}
+  if (!list.some(r => r.course === chosen)) chosen = "";
   shelve(list);
   if (!tiles.length && course.length === 1) { start(); open(course[0], 0, false); }
   new ResizeObserver(layout).observe(main);
@@ -519,13 +593,13 @@ addEventListener("drop", e => { if (!files(e)) return; e.preventDefault(); over 
 
 async function add(list) {
   for (const f of [...list]) {
-    const u = { key: "u" + uploads.length, title: f.name.replace(/\.[^.]+$/, ""), step: "Copying", at: 0, total: f.size, share: true };
+    const u = { key: "u" + uploads.length, title: f.name.replace(/\.[^.]+$/, ""), step: "Copying", at: 0, total: f.size, share: true, course: chosen };
     uploads.push(u);
     if (f.type && !/^(audio|video)\//.test(f.type)) { u.error = "This isn't a sound or video file"; show(); continue; }
     show();
     await new Promise(next => {
       const x = new XMLHttpRequest();
-      x.open("POST", "/upload?name=" + encodeURIComponent(f.name)); x.setRequestHeader("X-Lecture-Search", "1");
+      x.open("POST", "/upload?name=" + encodeURIComponent(f.name) + "&course=" + encodeURIComponent(u.course)); x.setRequestHeader("X-Lecture-Search", "1");
       x.upload.onprogress = e => { u.at = e.loaded; show(); };
       x.onload = () => { if (x.status === 200) u.done = true; else u.error = x.status === 507 ? "Not enough disk space" : x.status === 400 ? "The file is empty" : "The copy failed"; next(); };
       x.onerror = () => { u.error = "The copy failed. Is lecture-search still running in the terminal?"; next(); };
@@ -536,7 +610,7 @@ async function add(list) {
 }
 
 async function pictures(list) {                                // load a new recording's pictures before it joins the wall
-  await Promise.all(list.filter(r => r.times.length && !course.some(o => o.name === r.name)).map(r => {
+  await Promise.all(list.filter(r => r.times.length && !everything.some(o => o.name === r.name)).map(r => {
     r.sheet = new Image(); r.sheet.src = file(r, "sheet.jpg"); return r.sheet.decode().catch(() => {});
   }));
   return list;

@@ -46,7 +46,7 @@ def ask(page, question):
     expect(page.locator(".hit").first).to_be_visible()
     page.wait_for_function("document.querySelector('video').currentTime > hits[0].start + .5", timeout=20_000)
     expect(page.locator(".hit.on")).to_have_count(1)
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page scrolls sideways"
+    assert page.evaluate("document.body.scrollWidth <= innerWidth"), "the page is wider than the screen"
     page.locator(".hit").last.click()
     page.wait_for_function("hits.on === hits.length - 1 && Math.abs(document.querySelector('video').currentTime - hits.at(-1).start) < 5")
     page.reload()
@@ -58,6 +58,25 @@ def ask(page, question):
     expect(page.locator(".hit").first).to_be_visible()
     page.go_back()
     expect(page.locator("body")).not_to_have_class(re.compile("found"))
+
+
+def courses(page, name):
+    """Make a course, put the recording in it, search it, and see that an empty one finds nothing."""
+    page.locator("canvas").click()
+    page.get_by_label("Course for").select_option("New course\u2026")
+    page.get_by_label("Name of the new course").last.fill(name)
+    page.keyboard.press("Enter")
+    expect(page.get_by_label("Course for")).to_have_value(name)
+    page.locator("#which").select_option(name)
+    page.locator("input[name=q]").fill("garden")
+    page.keyboard.press("Enter")
+    expect(page.locator(".hit").first).to_be_visible()
+    page.locator("#which").select_option("New course\u2026")
+    page.locator("#fresh").fill("Empty")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("Drop the recordings for Empty here.")).to_be_visible()
+    page.locator("#which").select_option("")
+    expect(page.locator("canvas")).to_be_visible()
 
 
 def main(talk, question, engines):
@@ -79,6 +98,7 @@ def main(talk, question, engines):
                         add(page, talk)
                     ask(page, question)
                     page.screenshot(path=f"{engine}-{size}.png")
+                    courses(page, f"{engine} {size}")
                     assert not errors, errors
                     print(f"{engine} {size}: ok", flush=True)
                 browser.close()

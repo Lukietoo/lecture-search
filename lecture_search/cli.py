@@ -52,10 +52,12 @@ def main(argv=None):
     add = commands.add_parser("add", help="transcribe a recording and make it searchable")
     add.add_argument("media", type=Path)
     add.add_argument("--model", default="small.en", help="Whisper model (default: small.en)")
+    add.add_argument("--course", help="put it in this course, for example \"Math 54\"")
     commands.add_parser("reindex", help="rebuild search after an update, without transcribing again")
     ask = commands.add_parser("ask", help="search from the terminal")
     ask.add_argument("question")
     ask.add_argument("--in", dest="name")
+    ask.add_argument("--course", default="", help="search only this course")
     view = commands.add_parser("open", help="search in the browser")
     view.add_argument("--in", dest="name")
     view.add_argument("--port", type=int, default=8000)
@@ -79,6 +81,8 @@ def main(argv=None):
         if not args.media.is_file():
             raise SystemExit(f"No such file: {args.media}")
         folder = process(args.library, args.media, Embedder(), args.model, report)
+        if args.course is not None:
+            library.set_course(folder, args.course)
         print(f"\nAdded {folder.name}")
         return
     if args.command == "reindex":
@@ -104,6 +108,11 @@ def main(argv=None):
         print(f"Wrote {args.folder}. Put it on any web host, or try it with: npx serve {args.folder}")
         return
     if args.command == "ask":
+        if args.course:
+            courses = sorted({r["course"] for r in recordings} - {""}, key=library.natural)
+            recordings = library.in_course(recordings, args.course)
+            if not recordings:
+                raise SystemExit(f"No course called {args.course}. Found: {', '.join(courses) or 'none'}")
         titles = {r["name"]: r["title"] for r in recordings}
         results = search(args.question, recordings, Embedder(), top=3)
         if not results or results[0]["weak"]:
