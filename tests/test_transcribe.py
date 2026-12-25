@@ -29,6 +29,7 @@ class FakeWhisper:
         if self.calls == self.fail_at:
             raise KeyboardInterrupt
         self.calls += 1
+        assert audio.dtype == np.float32 and 0.01 < np.abs(audio).max() <= 1
         word = NS(start=1.0, end=1.5, word=" hi.")
         return [NS(end=1.5, words=[word])], None
 
