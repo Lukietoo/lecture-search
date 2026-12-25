@@ -18,25 +18,33 @@ Then go to http://127.0.0.1:8000. To search from the terminal, use `lecture-sear
 
 If you stop a transcription, run the same `add` command again and it continues from the last five-minute chunk.
 
+After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts.
+
 If you have added more than one recording, choose one with `--in`, for example `lecture-search open --in lecture-1`.
 
 ## How well it works so far
 
-Tried on one 40-minute lecture, MIT 18.06 Lecture 1 by Gilbert Strang. Transcribing it took 4 minutes 23 seconds on a 4-core machine with no GPU.
+Measured on six 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There are 60 questions in [eval/questions.json](eval/questions.json), written from the captions, each with the time or times its answer starts. A result is right if it starts within 30 seconds of one of those.
 
-There are 16 questions, written from the lecture's captions, each with the time its answer starts. A result counts if it starts within 30 seconds of that.
+Search was tuned on three lectures. These are the scores on the other three, 30 questions:
 
 | | First result is right | Right one in the top 3 |
 | --- | --- | --- |
-| Keywords only | 10 of 16 | 12 of 16 |
-| Keywords and meaning | 10 of 16 | 13 of 16 |
+| Keywords only | 14 of 30 | 21 of 30 |
+| This search | 19 of 30 | 26 of 30 |
 
-So searching by meaning barely helps yet, and 16 questions about one lecture is too few to be sure either way. A bigger test set comes next.
+When the first result is wrong, it is usually the right topic at a later mention, a minute or two after the explanation starts.
+
+Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, and stepping back to the start of a run of similar passages.
+
+A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU.
+
+To repeat the scores, add the six lectures and run `python eval/run.py --set held-out`.
 
 ## What doesn't work well
 
 - It only searches speech. What is written on the board or slides is ignored.
-- It can land on a mention instead of the explanation. "What is the row picture" goes to the outline at 1:21, not to the explanation at 4:24.
+- The first result is wrong about a third of the time, so look at the top three.
 - It searches one recording at a time.
 - English only by default. Other languages need `--model small`, and the search model is still English.
 

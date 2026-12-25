@@ -19,14 +19,19 @@ def folder_for(root, media):
 def add(root, media, words, embedder):
     media = Path(media).resolve()
     folder = folder_for(root, media)
-    folder.mkdir(parents=True, exist_ok=True)
-    parts = passages(sentences(words))
-    if not parts:
+    if not words:
         raise SystemExit(f"No speech found in {media.name}")
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / "transcript.json").write_text(json.dumps({"title": media.stem, "media": str(media), "words": words}))
+    index(folder, embedder)
+    return folder
+
+
+def index(folder, embedder):
+    """Build the searchable files from the transcript."""
+    parts = passages(sentences(json.loads((folder / "transcript.json").read_text())["words"]))
     (folder / "passages.json").write_text(json.dumps(parts))
     np.save(folder / "vectors.npy", embedder.documents([p["text"] for p in parts]))
-    return folder
 
 
 def load(root, name=None):
