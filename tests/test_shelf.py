@@ -5,11 +5,11 @@ import urllib.error
 import urllib.request
 
 import pytest
+from test_search import FakeEmbedder, words
 
 from lecture_search import library
 from lecture_search.server import make_server
 from lecture_search.shelf import Shelf
-from tests.test_search import FakeEmbedder, words
 
 
 def fake_process(root, media, embedder, report):
