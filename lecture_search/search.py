@@ -32,14 +32,10 @@ def bm25(query, docs, k1=1.5, b=0.75):
     return scores
 
 
-def fuse(*score_lists, k=20):
-    """Reciprocal rank fusion. Zero scores do not vote."""
-    total = np.zeros(len(score_lists[0]))
-    for scores in score_lists:
-        for rank, i in enumerate(np.argsort(-np.asarray(scores), kind="stable")):
-            if scores[i] > 0:
-                total[i] += 1 / (k + rank + 1)
-    return total
+def combine(meaning, keywords, weight=0.05):
+    """Meaning decides, and a keyword match tips the balance. The weight was set on eval/questions.json."""
+    best = keywords.max() if len(keywords) else 0
+    return meaning + weight * keywords / best if best else meaning
 
 
 class Embedder:
@@ -59,7 +55,7 @@ def search(question, passages, vectors, embedder, top=5):
     if not tokens(question) or not passages:
         return []
     meaning = vectors @ embedder.query(question)
-    combined = fuse(meaning, bm25(question, [p["text"] for p in passages]))
+    combined = combine(meaning, bm25(question, [p["text"] for p in passages]))
     results = []
     for i in np.argsort(-combined, kind="stable"):
         p = passages[i]

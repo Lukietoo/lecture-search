@@ -20,7 +20,7 @@ def _join(words):
     return {"start": words[0][0], "end": words[-1][1], "text": "".join(w[2] for w in words).strip()}
 
 
-def passages(sents, seconds=40, step_seconds=15):
+def passages(sents, seconds=30, step_seconds=10):
     """Windows of whole sentences, about `seconds` long, starting every `step_seconds` or so."""
     out, last_start = [], None
     for i, first in enumerate(sents):

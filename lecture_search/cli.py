@@ -18,6 +18,7 @@ def main(argv=None):
     add = commands.add_parser("add", help="transcribe a recording and make it searchable")
     add.add_argument("media", type=Path)
     add.add_argument("--model", default="small.en", help="Whisper model (default: small.en)")
+    commands.add_parser("reindex", help="rebuild search after an update, without transcribing again")
     ask = commands.add_parser("ask", help="search from the terminal")
     ask.add_argument("question")
     ask.add_argument("--in", dest="name")
@@ -37,6 +38,12 @@ def main(argv=None):
         folder = library.add(args.library, args.media, words, Embedder())
         partial.unlink(missing_ok=True)
         print(f"\nAdded {folder.name}")
+        return
+    if args.command == "reindex":
+        embedder = Embedder()
+        for transcript in sorted(Path(args.library).glob("*/transcript.json")):
+            library.index(transcript.parent, embedder)
+            print(f"Indexed {transcript.parent.name}")
         return
     recording = library.load(args.library, args.name)
     if args.command == "ask":

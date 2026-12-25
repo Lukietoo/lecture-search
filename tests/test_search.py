@@ -7,7 +7,7 @@ import pytest
 
 from lecture_search import library
 from lecture_search.passages import passages, sentences
-from lecture_search.search import bm25, fuse, search
+from lecture_search.search import bm25, combine, search
 from lecture_search.server import byte_range, make_server
 
 
@@ -55,8 +55,11 @@ def test_keyword_score_prefers_the_rare_word():
     assert scores.argmax() == 1 and scores[0] == 0
 
 
-def test_fuse_ignores_zero_scores():
-    assert fuse([0, 1, 0], [0, 0, 0]).tolist()[0] == 0
+def test_keywords_only_tip_the_balance():
+    meaning = np.array([0.70, 0.68, 0.40])
+    assert combine(meaning, np.zeros(3)).argmax() == 0
+    assert combine(meaning, np.array([0, 5.0, 0])).argmax() == 1
+    assert combine(meaning, np.array([0, 0, 5.0])).argmax() == 0
 
 
 def test_search_ranks_and_drops_overlaps():
@@ -102,6 +105,13 @@ def test_add_load_and_serve(tmp_path):
             urllib.request.urlopen(base + "/etc/passwd")
     finally:
         server.shutdown()
+
+
+def test_index_can_be_rebuilt_from_the_transcript(tmp_path):
+    folder = library.add(tmp_path, tmp_path / "x.mp4", words("The row picture. " * 30), FakeEmbedder())
+    (folder / "vectors.npy").unlink()
+    library.index(folder, FakeEmbedder())
+    assert len(library.load(tmp_path)["vectors"]) == len(library.load(tmp_path)["passages"])
 
 
 def test_no_speech_is_an_error(tmp_path):
