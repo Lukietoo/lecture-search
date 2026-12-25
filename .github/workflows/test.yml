@@ -35,10 +35,10 @@ jobs:
           python-version: "3.13"
       - run: brew install ffmpeg
       - run: pip install .
-      - name: Make a one minute talk with two slides
+      - name: Make a short talk with two slides
         run: |
-          say -o a.aiff "Today we plan the garden. Tomatoes need at least six hours of sun, so they go by the south wall. Water them in the morning, close to the soil, and never on the leaves."
-          say -o b.aiff "Now the budget. The wood for the raised beds costs two hundred dollars. We can save money if we borrow a saw from the neighbors instead of renting one."
+          say -o a.aiff "Today we plan the garden. Tomatoes need at least six hours of sun, so they go by the south wall. Water them in the morning, close to the soil, and never on the leaves. Pull the weeds every week, and add some compost in the spring before anything goes into the ground."
+          say -o b.aiff "Now the budget. The wood for the raised beds costs two hundred dollars. We can save money if we borrow a saw from the neighbors instead of renting one. Seeds are cheap, about three dollars a packet, and we already own the shovels and the watering can."
           python - <<'PY'
           import cv2, numpy as np
           for name, text in [("a", "Tomatoes"), ("b", "Budget")]:
