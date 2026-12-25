@@ -5,3 +5,4 @@ __pycache__/
 library/
 *.mp4
 *.vtt
+build/

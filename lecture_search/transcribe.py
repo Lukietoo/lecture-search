@@ -9,7 +9,7 @@ RATE = 16000
 
 
 def load_audio(path):
-    """Decode any media file to 16 kHz mono floats with ffmpeg."""
+    """Decode any media file to 16 kHz mono with ffmpeg. It stays 16-bit, since three hours as floats is 700 MB."""
     cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0",
            "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"]
     try:
@@ -18,7 +18,7 @@ def load_audio(path):
         raise SystemExit("ffmpeg is not installed. On a Mac: brew install ffmpeg")
     except subprocess.CalledProcessError as e:
         raise SystemExit(f"Could not read audio from {path}: {e.stderr.decode().strip()}")
-    return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+    return np.frombuffer(raw, np.int16)
 
 
 def cut_points(audio, chunk_seconds=300, search_seconds=15):
@@ -27,7 +27,7 @@ def cut_points(audio, chunk_seconds=300, search_seconds=15):
     cuts = [0]
     while len(audio) - cuts[-1] > size + reach:
         low = cuts[-1] + size - reach
-        near = audio[low:low + 2 * reach]
+        near = audio[low:low + 2 * reach].astype(np.float32)
         loud = np.square(near[:len(near) // window * window]).reshape(-1, window).mean(axis=1)
         cuts.append(low + int(loud.argmin()) * window + window // 2)
     return cuts + [len(audio)]
@@ -65,7 +65,7 @@ def transcribe(path, model="small.en", on_progress=None, partial=None, whisper=N
         whisper = WhisperModel(model, device="cpu", compute_type="int8")
     for i in range(done, len(cuts) - 1):
         offset = cuts[i] / RATE
-        segments, _ = whisper.transcribe(audio[cuts[i]:cuts[i + 1]], word_timestamps=True,
+        segments, _ = whisper.transcribe(audio[cuts[i]:cuts[i + 1]].astype(np.float32) / 32768, word_timestamps=True,
                                          vad_filter=True, beam_size=1)
         for segment in segments:
             words += [[round(w.start + offset, 2), round(w.end + offset, 2), w.word] for w in segment.words]
