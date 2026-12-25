@@ -42,7 +42,7 @@ def export(recordings, out, words, youtube=None, credit="", credit_url="", examp
         if r["times"]:
             shutil.copy(r["folder"] / "sheet.jpg", folder)
             shutil.copytree(r["folder"] / "frames", folder / "frames", dirs_exist_ok=True)
-        entry = {k: r[k] for k in ("name", "title", "duration", "times", "tile", "columns")}
+        entry = {k: r[k] for k in ("name", "title", "course", "duration", "times", "tile", "columns")}
         if r["name"] in youtube:
             entry["youtube"] = youtube[r["name"]]
         else:

@@ -64,7 +64,7 @@ class Shelf:
         return next((r for r in self.recordings if r["name"] == name), None)
 
     def course(self):
-        return [{k: r[k] for k in ("name", "title", "duration", "times", "tile", "columns")} for r in self.recordings]
+        return [{k: r[k] for k in ("name", "title", "course", "duration", "times", "tile", "columns")} for r in self.recordings]
 
     def place(self, name):
         """A free path for an upload. It never replaces another recording, even one with a similar name."""
@@ -87,6 +87,11 @@ class Shelf:
         self.jobs.append(job)
         self.waiting.put((job, path))
         return job
+
+    def move(self, name, course):
+        """Put a recording in a course. A course is only a name its recordings share, so a new name makes a new one."""
+        recording = self.find(name)
+        recording["course"] = library.set_course(recording["folder"], course)
 
     def remove(self, name):
         """Forget a recording and delete what was made from it. A file added from the terminal stays where it is."""

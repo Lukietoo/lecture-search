@@ -35,7 +35,7 @@ def recordings(tmp_path):
     media = tmp_path / "a.mp3"
     media.write_bytes(b"sound")
     texts = ["the row row", "what is a pivot", "columns", "dog"]
-    return [{"name": "a", "folder": tmp_path, "title": "A", "media": str(media), "duration": 40, "times": [], "tile": None,
+    return [{"name": "a", "folder": tmp_path, "title": "A", "course": "", "media": str(media), "duration": 40, "times": [], "tile": None,
              "columns": 1, "words": [[i, i + .5, f" w{i}."] for i in range(4)],
              "passages": [{"start": i * 10, "end": i * 10 + 9, "text": t} for i, t in enumerate(texts)]}]
 
@@ -80,3 +80,17 @@ def test_a_smaller_table_keeps_the_start_of_each_vector(words, tmp_path):
     small = WordTable(tmp_path / "model", size=4)
     vectors = tensor(tmp_path / "model/model.safetensors", "embeddings")[:, :4]
     assert np.allclose(small.table * small.scale, vectors, atol=small.scale)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_browser_searches_one_course(tmp_path, words, recordings):
+    other = {**recordings[0], "name": "b", "course": "Math 54"}
+    out = export([recordings[0], other], tmp_path / "site", words)
+    run = """
+      const fs = require("fs"), site = require(process.argv[1] + "/site.js"), read = f => fs.readFileSync(process.argv[1] + "/" + f);
+      const bytes = f => { const b = read(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+      site.prepare(JSON.parse(read("course.json")), bytes("passages.bin")); site.table = bytes("words.bin");
+      console.log(JSON.stringify([site.search("pivot", 9, "Math 54"), site.search("pivot", 9, "Chem")]));"""
+    inside, nothing = json.loads(subprocess.run(["node", "-e", run, str(out)], capture_output=True, check=True, text=True).stdout)
+    assert [h["recording"] for h in inside] == ["b"] * 4 and nothing == []
+    assert inside[0]["text"] == "what is a pivot"

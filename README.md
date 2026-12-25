@@ -23,6 +23,8 @@ Everything stays in a `lecture-search` folder in your home folder, including a c
 
 To see your recordings or remove one, click any picture on the wall (or any recording in the list). Removing one deletes that copy, but never a file you added from the terminal.
 
+The menu in the corner keeps classes apart. Make a course, drop its recordings on the page, and search only that one or all of them. A recording can change course in the same list where you remove one. From the terminal, use `--course "Math 54"` with `add` and `ask`.
+
 If you run it in a folder that has a `library` from an earlier version, it uses that one. `--library` picks another place.
 
 You can also work from the terminal, which leaves the recording where it is:

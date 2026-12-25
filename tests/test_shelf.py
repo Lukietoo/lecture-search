@@ -168,3 +168,32 @@ def test_other_websites_cannot_upload(serve, headers):
     with pytest.raises(urllib.error.HTTPError) as e:
         post(base, "x.mp3", b"sound", **headers)
     assert e.value.code == 403
+
+
+def send(base, path):
+    return json.load(urllib.request.urlopen(urllib.request.Request(base + path, data=b"", headers={"X-Lecture-Search": "1"})))
+
+
+def test_a_course_keeps_its_recordings_and_searches_only_them(serve, tmp_path):
+    shelf, base = serve()
+    post(base, "one.mp3&course=Math%2054", b"sound")
+    post(base, "two.mp3", b"sound")
+    settle(shelf)
+    in_course = json.load(urllib.request.urlopen(base + "/search?q=dog&course=Math%2054"))
+    assert {h["recording"] for h in in_course} == {"one"}
+    assert {h["recording"] for h in json.load(urllib.request.urlopen(base + "/search?q=dog"))} == {"one", "two"}
+    assert json.load(urllib.request.urlopen(base + "/search?q=dog&course=Chem")) == []
+    moved = send(base, "/move?name=two&course=%20Math%20%20%0A54%20")
+    assert [r["course"] for r in moved] == ["Math 54", "Math 54"]
+    send(base, "/move?name=one&course=")
+    assert [r["course"] for r in library.load(tmp_path)] == ["", "Math 54"]
+
+
+def test_an_unfinished_upload_stays_in_its_course(serve, tmp_path):
+    shelf, base = serve()
+    post(base, "talk.mp3&course=Math%2054", b"offline")
+    settle(shelf)
+    (tmp_path / "_recordings" / "talk.mp3").write_bytes(b"sound")
+    again, _ = serve()
+    settle(again)
+    assert [r["course"] for r in again.recordings] == ["Math 54"]

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import library
 from .search import search
 
 PAGE = Path(__file__).with_name("index.html")
@@ -46,8 +47,9 @@ def make_server(shelf, port=8000):
             elif url.path == "/jobs":
                 self.json(shelf.jobs)
             elif url.path == "/search":
-                question = parse_qs(url.query).get("q", [""])[0]
-                hits = search(question, shelf.recordings, shelf.embedder)
+                asked = parse_qs(url.query)
+                chosen = library.in_course(shelf.recordings, asked.get("course", [""])[0])
+                hits = search(asked.get("q", [""])[0], chosen, shelf.embedder)
                 for h in hits:
                     h["lines"] = [s for s in shelf.lines[h["recording"]] if h["start"] <= s["start"] and s["end"] <= h["end"]]
                 self.json(hits)
@@ -62,24 +64,25 @@ def make_server(shelf, port=8000):
                 self.send_error(404)
 
         def do_POST(self):
-            """Save an upload and queue it, or remove a recording. The header can't be sent by another website without asking first."""
+            """Save an upload and queue it, or move or remove a recording. The header can't be sent by another website without asking first."""
             url = urlparse(self.path)
             self.close_connection = True
             if not self.allowed():
                 return
-            if url.path not in ("/upload", "/remove") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
+            if url.path not in ("/upload", "/move", "/remove") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
                 return self.send_error(403)
-            if url.path == "/remove":
-                name = parse_qs(url.query).get("name", [""])[0]
+            asked = parse_qs(url.query)
+            name, course = asked.get("name", [""])[0], asked.get("course", [""])[0]
+            if url.path in ("/move", "/remove"):
                 if not shelf.find(name):
                     return self.send_error(404)
-                shelf.remove(name)
+                shelf.move(name, course) if url.path == "/move" else shelf.remove(name)
                 return self.json(shelf.course())
             left = self.headers.get("Content-Length", "")
             if not left.isdigit() or int(left) == 0:
                 return self.send_error(400, "The file is empty")
             left = int(left)
-            path, draft = shelf.place(parse_qs(url.query).get("name", [""])[0])
+            path, draft = shelf.place(name)
             try:
                 if shutil.disk_usage(draft.parent).free < left * 1.1:
                     return self.send_error(507, "Not enough disk space")
@@ -90,6 +93,7 @@ def make_server(shelf, port=8000):
                 if left:
                     return
                 draft.replace(path)
+                library.set_course(library.folder_for(shelf.root, path), course)
                 self.json(shelf.start(path))
             finally:
                 draft.unlink(missing_ok=True)

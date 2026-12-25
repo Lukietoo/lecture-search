@@ -11,14 +11,15 @@ const site = (() => {
   function prepare(json, passageBytes) {
     data = json; vectors = new Int8Array(passageBytes);
     ids = new Map(data.pieces.map((p, i) => [p, i]));
+    let at = 0;
     passages = data.course.flatMap(r => r.passages.map(([start, end, text, board]) => {
       const counts = new Map(); let length = 0;
       for (const t of tokens([text, ...board].join(" "))) { counts.set(t, (counts.get(t) || 0) + 1); length++; }
-      return { of: r, start, end, text, board, counts, length };
+      return { of: r, at: at++, start, end, text, board, counts, length };
     }));
   }
 
-  function keywords(query) {                                   // bm25
+  function keywords(query, passages) {                                   // bm25
     const average = passages.reduce((n, p) => n + p.length, 0) / passages.length || 1, scores = new Float64Array(passages.length);
     for (const term of new Set(tokens(query))) {
       const found = passages.reduce((n, p) => n + p.counts.has(term), 0);
@@ -46,24 +47,24 @@ const site = (() => {
     return out;
   }
 
-  function meaning(query) {
+  function meaning(query, passages) {
     const size = data.size, sum = new Float64Array(size), scores = new Float64Array(passages.length);
     for (const id of pieces(query)) for (let k = 0; k < size; k++) sum[k] += table[id * size + k];
     const long = Math.hypot(...sum);
-    if (long) passages.forEach((_, i) => { let dot = 0; for (let k = 0; k < size; k++) dot += vectors[i * size + k] * sum[k]; scores[i] = dot / long / 127; });
+    if (long) passages.forEach((p, i) => { let dot = 0; for (let k = 0; k < size; k++) dot += vectors[p.at * size + k] * sum[k]; scores[i] = dot / long / 127; });
     return scores;
   }
 
-  function search(query, top = 5) {
-    const words = new Set(tokens(query));
-    if (!words.size) return [];
-    const key = keywords(query), best = Math.max(...key), near = table ? meaning(query) : new Float64Array(passages.length);
+  function search(query, top = 5, course = "") {
+    const words = new Set(tokens(query)), here = course ? passages.filter(p => p.of.course === course) : passages;
+    if (!words.size || !here.length) return [];
+    const key = keywords(query, here), best = Math.max(...key), near = table ? meaning(query, here) : new Float64Array(here.length);
     const total = near.map((s, i) => s + (best ? data.weight * key[i] / best : 0));
-    const mostWords = passages.some(p => [...words].filter(w => p.counts.has(w)).length > words.size / 2);
+    const mostWords = here.some(p => [...words].filter(w => p.counts.has(w)).length > words.size / 2);
     const weak = !mostWords && (table ? Math.max(...near) < data.weak : true), kept = [];
     if (!table && !best) return [];
-    for (const i of [...passages.keys()].sort((a, b) => total[b] - total[a] || a - b)) {
-      const p = passages[i];
+    for (const i of [...here.keys()].sort((a, b) => total[b] - total[a] || a - b)) {
+      const p = here[i];
       if (kept.some(k => k.recording === p.of.name && p.start < k.end && k.start < p.end)) continue;
       kept.push({ recording: p.of.name, start: p.start, end: p.end, text: p.text, board: p.board, score: total[i], weak,
         lines: lines(p.of).filter(l => p.start <= l.start && l.end <= p.end) });
@@ -86,7 +87,7 @@ const site = (() => {
       loading = get("words.bin", "arrayBuffer").then(b => { table = new Int8Array(b); }).catch(() => {});   // keywords still work without it
       return data.course;
     },
-    async ask(q) { await loading; return search(q); },
+    async ask(q, course) { await loading; return search(q, 5, course); },
     async lines(r) { return lines(r); },
     file: (r, path) => "files/" + encodeURIComponent(r.name) + "/" + path,
     media: r => "files/" + encodeURIComponent(r.name) + "/" + r.media,
