@@ -49,7 +49,14 @@ def ask(page, question):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page scrolls sideways"
     page.locator(".hit").last.click()
     page.wait_for_function("hits.on === hits.length - 1 && Math.abs(document.querySelector('video').currentTime - hits.at(-1).start) < 5")
+    page.reload()
+    expect(page.locator(".hit").first).to_be_visible()
+    expect(page.locator("input[name=q]")).to_have_value(question)
     page.locator("#clear").click()
+    expect(page.locator("body")).not_to_have_class(re.compile("found"))
+    page.go_back()
+    expect(page.locator(".hit").first).to_be_visible()
+    page.go_back()
     expect(page.locator("body")).not_to_have_class(re.compile("found"))
 
 
