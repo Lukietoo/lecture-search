@@ -91,6 +91,25 @@
   .shelf.on { box-shadow: inset 5px 0 var(--mark); }
   .note button { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
   .note { padding: 20px 24px; color: var(--soft); }
+  .quiz { padding: 24px 28px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
+  .quiz select { justify-self: start; max-width: 100%; border: 0; border-bottom: 1px solid var(--soft); border-radius: 0; background: none; font: inherit; font-size: 15px; color: var(--soft); padding: 4px 0; cursor: pointer; }
+  .quiz h2 { font-size: 20px; line-height: 1.4; font-weight: 600; }
+  .quiz textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; color: inherit; padding: 12px; border: 1px solid var(--soft); border-radius: 0; }
+  .quiz div { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  .quiz button { border: 0; background: none; font: inherit; padding: 10px 0; text-decoration: underline; cursor: pointer; color: inherit; }
+  .quiz .main { background: var(--ink); color: #fff; padding: 10px 20px; text-decoration: none; }
+  .quiz .main:disabled { background: var(--soft); cursor: default; }
+  .quiz .said { color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .quiz .right, .quiz .partly, .quiz .wrong { font-weight: 600; justify-self: start; padding: 2px 10px; background: var(--line); }
+  .quiz .right { background: var(--mark); }
+  .quiz small { font-size: 14px; color: var(--soft); }
+  .asking #view { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .asking .left { display: none; }
+  .asking .quiz { width: min(720px, 100%); margin: 4vh auto 0; gap: 24px; }
+  .asking .quiz h2 { font-size: 28px; line-height: 1.35; }
+  #quiz { display: none; border: 0; background: none; font: inherit; color: var(--ink); padding: 12px 0 12px 12px; cursor: pointer; white-space: nowrap; }
+  .can-add.has-some #quiz { display: block; }
+  .found #quiz, .busy #quiz { display: none !important; }
   #tip { position: absolute; background: #fff; padding: 4px 10px; font-size: 14px; pointer-events: none; white-space: nowrap;
          visibility: hidden; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   :focus-visible { outline: 3px solid var(--mark); outline-offset: -3px; }
@@ -107,6 +126,9 @@
     #try { padding: 12px 16px; }
     footer { padding: 8px 16px; font-size: 12px; }
     .found footer { display: none; }
+    .asking .quiz { margin-top: 0; }
+    .asking .quiz h2 { font-size: 22px; }
+    .quiz { padding: 18px 16px 32px; }
     #view { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     .screen { height: min(56vw, 38dvh); }
     #script { font-size: 17px; padding: 14px 16px 20vh; }
@@ -121,6 +143,7 @@
   <input name="q" type="text" enterkeyhint="search" autocomplete="off" autofocus aria-label="Ask a question" placeholder="Ask a question">
   <button hidden></button> <!-- with two text boxes, Enter only works if there is a submit button -->
   <button id="clear" type="button">Clear</button>
+  <button id="quiz" type="button">Quiz me</button>
   <button id="add" type="button" aria-label="Add recording">Add<span> recording</span></button>
   <input id="picker" type="file" accept="audio/*,video/*,.mkv" multiple hidden>
 </form>
@@ -271,12 +294,14 @@ function move(to, done) {
 // ---- Search
 
 const json = async path => { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); };
-const send = async path => { const r = await fetch(path, { method: "POST", headers: { "X-Lecture-Search": "1" } }); if (!r.ok) throw new Error(r.status); return r.json(); };
+const send = async (path, body) => { const r = await fetch(path, { method: "POST", body, headers: { "X-Lecture-Search": "1" } }); if (!r.ok) throw new Error(r.status); return r.json(); };
 const source = typeof site === "object" ? site : {              // an exported page brings its own, in site.js
   course: () => json("/course"),
   ask: (q, course) => json("/search?q=" + encodeURIComponent(q) + "&course=" + encodeURIComponent(course)),
   refine: (q, course) => json("/search?read=1&q=" + encodeURIComponent(q) + "&course=" + encodeURIComponent(course)),
   reader: () => json("/reader"),
+  quiz: (course, name) => json("/quiz?course=" + encodeURIComponent(course) + "&name=" + encodeURIComponent(name)),
+  answer: (name, key, text) => send("/answer?name=" + encodeURIComponent(name) + "&key=" + key, text),
   getReader: () => send("/reader"),
   lines: r => json("/lines/" + encodeURIComponent(r.name)),
   file: (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path,
@@ -372,8 +397,8 @@ async function refine(q, mine) {                               // a language mod
   if (same) { side.querySelector(".hit").classList.add("on"); gone(); draw(); } else { side.scrollTop = 0; choose(0, !video.paused); }
 }
 
-function offer() {
-  const row = make("p", "The first result is right more often with a language model that reads the passages. It downloads once (4 GB), runs on this computer, and needs about 5 GB of free memory. ", "note");
+function offer(why = "The first result is right more often with a language model that reads the passages. ") {
+  const row = make("p", why + "It downloads once (4 GB), runs on this computer, and needs about 5 GB of free memory. ", "note");
   const b = make("button", "Download it"); b.type = "button"; row.append(b);
   b.onclick = async () => { try { reader = (await source.getReader()).ready; row.remove(); watch(); } catch { b.textContent = "Didn't work, try again"; } };
   return row;
@@ -381,6 +406,7 @@ function offer() {
 
 async function ask(q) {
   const mine = ++latest;
+  if (document.body.classList.contains("asking")) { document.body.classList.remove("asking"); layout(); }
   remember(q); document.title = q + " | Lecture search"; document.body.classList.add("busy");
   let answer;
   try {
@@ -410,7 +436,7 @@ async function ask(q) {
 
 function clear() {
   latest++; remember(""); document.title = "Lecture search";
-  video.pause(); document.body.classList.remove("found", "busy"); input.value = ""; input.focus(); hits = []; move(0);
+  video.pause(); document.body.classList.remove("found", "busy", "asking"); input.value = ""; input.focus(); hits = []; move(0);
 }
 
 $("form").onsubmit = e => { e.preventDefault(); const q = input.value.trim(); if (q) ask(q); };
@@ -464,6 +490,57 @@ function gone() {
 function start() {
   hits = []; contents();
   move(1, () => document.body.classList.add("found"));
+}
+
+// ---- The quiz: a question from the lecture, your answer, and the moment that explains it
+
+let about = "", ahead = null;                                  // about: one recording, or "" for the whole course
+$("#quiz").onclick = () => { about = ""; ahead = null; remember("/"); document.title = "Quiz | Lecture search"; quiz(); };
+
+function panel(...parts) {
+  const box = make("div", "", "quiz"), of = make("select"); of.setAttribute("aria-label", "What to ask about");
+  of.append(new Option(chosen ? "All of " + chosen : "All recordings", ""), ...course.map(r => new Option(r.title, r.name))); of.value = about;
+  of.onchange = () => { about = of.value; ahead = null; quiz(); };
+  box.append(...course.length > 1 ? [of] : [], ...parts); side.replaceChildren(box); side.scrollTop = 0;
+}
+
+const tally = (p, name) => make("small", (course.find(r => r.name === name)?.title || "This lecture") + ": " + p.known + " of " + p.parts + " parts understood" + (p.missed ? ", " + p.missed + " to go over again" : ""));
+
+async function quiz() {
+  const mine = ++latest;
+  hits = []; video.pause(); document.body.classList.add("found", "asking"); moment = 1; flights = []; draw();
+  if (!reader) return panel(make("h2", "The quiz needs a language model"), offer("It writes questions from your lectures and checks your answers. "));
+  panel(make("h2", "Writing a question\u2026"));
+  const next = await (ahead || source.quiz(chosen, about)).catch(() => null); ahead = null;
+  if (mine !== latest) return;
+  if (!next) return panel(make("h2", "The question didn't come. Is lecture-search still running in the terminal?"));
+  if (!next.question) return panel(make("h2", "Nothing left to ask today. Questions come back when it's time to check them again."));
+  const box = make("textarea"), check = make("button", "Check", "main"), pass = make("button", "I don't know"), row = make("div");
+  box.setAttribute("aria-label", "Your answer"); box.maxLength = 1500; check.type = pass.type = "button"; row.append(check, pass);
+  panel(make("h2", next.question), box, row, tally(next.progress, next.recording)); box.focus();
+  box.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) check.click(); if (e.key === "Escape") clear(); };
+  const hand = async text => {
+    check.disabled = box.readOnly = true; pass.remove(); check.textContent = text ? "Checking\u2026" : "Finding it\u2026";
+    let result; try { result = await source.answer(next.recording, next.key, text); }
+    catch { if (mine === latest) { check.disabled = box.readOnly = false; check.textContent = "Didn't work, try again"; } return; }
+    if (mine !== latest) return;
+    explain(next, text, result);
+  };
+  check.onclick = () => box.value.trim() ? hand(box.value.trim()) : box.focus(); pass.onclick = () => hand("");
+}
+
+function explain(asked, text, result) {
+  const of = course.find(r => r.name === asked.recording); if (!of) return clear();
+  const words = { right: "Right", partly: "Partly right", wrong: text ? "Not quite" : "Here it is" }, row = make("div"), next = make("button", "Next question", "main"), again = make("button", "Play from " + clock(result.start));
+  next.type = again.type = "button"; row.append(next, again);
+  document.body.classList.remove("asking");
+  panel(make("h2", asked.question), ...text ? [make("p", text, "said")] : [], make("span", words[result.verdict] || "Couldn't judge that", result.verdict || "wrong"),
+    make("p", result.feedback || result.answer), ...text && result.verdict !== "right" && result.feedback ? [make("p", "The lecture's answer: " + result.answer)] : [], row, tally(result.progress, asked.recording));
+  hits = [{ of, start: result.start, end: result.end, lines: [] }]; hits.on = 0;
+  layout(); open(of, result.start, false); draw(); next.focus({ preventScroll: true });
+  again.onclick = () => open(of, result.start);
+  ahead = source.quiz(chosen, about); ahead.catch(() => {});     // written while you read this one
+  next.onclick = quiz;
 }
 
 function contents() {                                          // beside a video opened without a question
@@ -564,6 +641,7 @@ function shelve(list) {
     pack(r);
   }
   tiles = course.flatMap(r => r.tiles);
+  document.body.classList.toggle("has-some", course.length > 0);
   input.placeholder = !course.length ? "Add a recording to search it" : course.length === 1 ? "Ask about " + course[0].title : "Ask about these " + course.length + " recordings";
   $("#list")?.remove();
   if (!tiles.length) {
@@ -649,7 +727,7 @@ async function watch() {
   try { jobs = await source.jobs(); } catch { watching = setTimeout(watch, 3000); return; }
   const done = jobs.filter(j => j.done).length;
   if (done > finished) { finished = done; shelve(await pictures(await source.course())); }
-  if (jobs.some(j => j.reader && j.done)) reader = true;
+  if (!reader && jobs.some(j => j.reader && j.done)) { reader = true; if (document.body.classList.contains("asking")) quiz(); }
   show();
   if (jobs.some(j => !j.done && !j.error)) watching = setTimeout(watch, 1000);
 }
