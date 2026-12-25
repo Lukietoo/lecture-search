@@ -10,3 +10,8 @@ def test_questions_split_by_lecture():
     lectures = [{q["lecture"] for q in s} for s in sets.values()]
     assert sum(map(len, lectures)) == len(set.union(*lectures))
     assert len({q["question"] for q in QUESTIONS}) == 100
+
+
+def test_added_answers_are_not_already_listed():
+    for q in QUESTIONS:
+        assert all(abs(a - b) > 30 for a in q.get("also_right", []) for b in q["answer_starts"]), q["question"]

@@ -44,7 +44,7 @@ Search covers every recording you have added. To search only one, use `--in`, fo
 
 The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. Only publish recordings you are allowed to share.
 
-The full search model is too big for a web page, so the exported page uses a smaller one, about 4 MB. On the 70 questions below, searching all ten lectures at once, the right moment is first for 34 and in the top three for 50, against 36 and 57 for the full version. The YouTube player has only been tested against a stand-in, not YouTube itself.
+The full search model is too big for a web page, so the exported page uses a smaller one, about 4 MB. On the 70 questions below, searching all ten lectures at once, the right moment is first for 34 and in the top three for 50, against 36 and 57 for the full version. Those are strict scores, explained below. The YouTube player was checked in a real browser with one of the lectures.
 
 ## How well it works so far
 
@@ -52,17 +52,19 @@ Measured on ten 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There
 
 Search was tuned on three lectures and 30 questions. These are the scores on the other seven lectures, 70 questions:
 
-| | First result is right | Right one in the top 3 |
-| --- | --- | --- |
-| Keywords only | 38 of 70 | 51 of 70 |
-| This search | 42 of 70 | 60 of 70 |
-| This search, all ten lectures at once | 36 of 70 | 57 of 70 |
+| | First result is right | Right one in the top 3 | Strict: first | Strict: top 3 |
+| --- | --- | --- | --- | --- |
+| Keywords only | 45 of 70 | 58 of 70 | 38 | 51 |
+| This search | 54 of 70 | 64 of 70 | 42 | 60 |
+| This search, all ten lectures at once | 48 of 70 | 61 of 70 | 36 | 57 |
 
-The first two rows search only the lecture the question is about. The 40 newest questions borrow more of the lecturer's own words, which helps the keyword row: on those alone it gets 24 first results right, against 23 for this search.
+The strict numbers count only the times written down before any search ran. That list missed places where the lecturer answers the same question again. So the first results of 16 methods, keywords and rejected ones included, were pooled and read without a label saying which method found them, and the ones that do answer the question were added (`also_right` in the file). Claude did the reading, not a person, and it had already seen this search's misses, so treat the higher numbers as less independent.
+
+The first two rows search only the lecture the question is about. The 40 newest questions borrow more of the lecturer's own words, which helps the keyword row: on those alone the strict score is 24 first results, against 23 for this search. With the longer list it is 29 against 31.
 
 When the first result is wrong, it is usually the right topic at a later mention, a minute or two after the explanation starts.
 
-Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, stepping back to the start of a run of similar passages, and adding scores for single sentences and for a wider window. That last one looked better on the first 60 questions and then did nothing on the 40 new ones. Reading the board did not change these scores either. It is there for words that are written but never said.
+Things that were tried and did not clearly help: five cross-encoder rerankers (the best of the four larger ones got 3 more first results out of 70 on the longer list and none on the tuning questions, for a download of 90 to 280 MB), a larger embedding model, 60-second and 20-second passages, stepping back to the start of a run of similar passages, and adding scores for single sentences and for a wider window. That last one looked better on the first 60 questions and then did nothing on the 40 new ones. Reading the board did not change these scores either. It is there for words that are written but never said.
 
 A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board. On GitHub's 3-core virtual M1 Mac, the whole thing took 12 minutes. A search takes under a second.
 
@@ -72,7 +74,7 @@ To repeat the scores, add the ten lectures and run `python eval/run.py --course`
 
 - Handwriting is often misread, and formulas are mostly missed.
 - It has not been scored on lectures with slides, only on these ten with a blackboard.
-- The first result is wrong about two times in five, so look at the top three.
+- The first result is wrong about one time in four, or two in five by the strict score, so look at the top three.
 - It warns you when nothing matches well. On questions it wasn't tuned on, it caught 47 of 48 checks with unrelated ones and wrongly warned about 1 of 22 real ones (it doubted "is it for young people" in a meeting).
 - Speakers in a meeting are not told apart.
 - English only by default. Other languages need `--model small`, and the search model is still English.
