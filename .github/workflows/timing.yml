@@ -1,0 +1,25 @@
+name: timing
+on:
+  push:
+    branches: [claude/mac-timing]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: brew install ffmpeg && pip install .
+      - run: curl -sSfL -o lecture.mp4 "https://huggingface.co/datasets/olive5/ml-lectures/resolve/main/18.06SC_LinearAlgebra/003%20-%201.%20The%20Geometry%20of%20Linear%20Equations.mp4"
+      - run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          ffprobe -v error -show_entries format=duration -of csv=p=0 lecture.mp4
+          time lecture-search add lecture.mp4 > add.log 2>&1 || { tail -c 2000 add.log; exit 1; }
+          tail -c 200 add.log
+          time lecture-search ask "what is the row picture"
+          time lecture-search ask "do the columns fill the space"
+          du -sh library
