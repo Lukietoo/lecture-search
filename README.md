@@ -22,6 +22,14 @@ After updating lecture-search, run `lecture-search reindex` to rebuild the searc
 
 Search covers every recording you have added. To search only one, use `--in`, for example `lecture-search open --in lecture-1`. Audio files work too. They show the transcript instead of pictures.
 
+## Put it on a website
+
+`lecture-search export site` writes a copy of the page that needs no server. Search runs in the visitor's browser, so any static host works.
+
+The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. Only publish recordings you are allowed to share.
+
+The full search model is too big for a web page, so the exported page uses a smaller one, about 8 MB. On the 30 held-out questions, searching all six lectures, the right moment is first for 14 and in the top three for 21, against 16 and 25 for the full version. The YouTube player has only been tested against a stand-in, not YouTube itself.
+
 ## How well it works so far
 
 Measured on six 40 to 50 minute lectures from MIT 18.06 by Gilbert Strang. There are 60 questions in [eval/questions.json](eval/questions.json), written from the captions, each with the time or times its answer starts. A result is right if it starts within 30 seconds of one of those.

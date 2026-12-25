@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Search inside long recordings and jump to the moment that answers your question"
 requires-python = ">=3.10"
 dependencies = ["faster-whisper>=1.0", "fastembed>=0.4", "numpy>=1.24",
-                "opencv-python-headless>=4.8", "rapidocr>=3", "onnxruntime>=1.17"]
+                "opencv-python-headless>=4.8", "rapidocr>=3", "onnxruntime>=1.17",
+                "tokenizers>=0.15", "huggingface_hub>=0.20"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -20,4 +21,4 @@ lecture-search = "lecture_search.cli:main"
 packages = ["lecture_search"]
 
 [tool.setuptools.package-data]
-lecture_search = ["index.html"]
+lecture_search = ["index.html", "site.js"]

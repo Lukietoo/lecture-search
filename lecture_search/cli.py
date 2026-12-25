@@ -1,4 +1,4 @@
-"""lecture-search add VIDEO | ask QUESTION | open"""
+"""lecture-search add VIDEO | ask QUESTION | open | export FOLDER"""
 import argparse
 import json
 from pathlib import Path
@@ -35,6 +35,14 @@ def main(argv=None):
     view = commands.add_parser("open", help="search in the browser")
     view.add_argument("--in", dest="name")
     view.add_argument("--port", type=int, default=8000)
+    web = commands.add_parser("export", help="write a copy of the page that needs no server")
+    web.add_argument("folder", type=Path)
+    web.add_argument("--in", dest="name")
+    web.add_argument("--youtube", action="append", default=[], metavar="RECORDING=VIDEO_ID",
+                     help="play this recording from YouTube instead of copying it")
+    web.add_argument("--credit", default="", help="who made the recordings, shown at the bottom of the page")
+    web.add_argument("--credit-url", default="", help="where the credit links to")
+    web.add_argument("--example", action="append", default=[], help="a question to offer visitors, can be repeated")
     args = parser.parse_args(argv)
 
     if args.command == "add":
@@ -61,6 +69,14 @@ def main(argv=None):
             print(f"Indexed {transcript.parent.name}")
         return
     recordings = library.load(args.library, args.name)
+    if args.command == "export":
+        from .export import WordTable, export
+        if not all("=" in pair for pair in args.youtube):
+            raise SystemExit("Write --youtube as RECORDING=VIDEO_ID")
+        export(recordings, args.folder, WordTable(), dict(pair.split("=", 1) for pair in args.youtube),
+               args.credit, args.credit_url, args.example)
+        print(f"Wrote {args.folder}. Put it on any web host, or try it with: npx serve {args.folder}")
+        return
     if args.command == "ask":
         titles = {r["name"]: r["title"] for r in recordings}
         results = search(args.question, recordings, Embedder(), top=3)
