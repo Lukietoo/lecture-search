@@ -40,7 +40,7 @@ When the first result is wrong, it is usually the right topic at a later mention
 
 Things that were tried and did not clearly help: a cross-encoder reranker, a larger embedding model, 60-second and 20-second passages, and stepping back to the start of a run of similar passages. Reading the board did not change these scores either. It is there for words that are written but never said.
 
-A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board.
+A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board. On GitHub's 3-core virtual M1 Mac, the whole thing took 12 minutes. A search takes under a second.
 
 To repeat the scores, add the six lectures and run `python eval/run.py --set held-out --course`.
 
