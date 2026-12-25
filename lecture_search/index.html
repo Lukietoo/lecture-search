@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture search</title>
+<style>
+  :root { --ink: #1b1c1a; --soft: #6c6f69; --line: #e2e3df; --mark: #ffd84d; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { font: 16px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+         color: var(--ink); background: #fff; display: grid; grid-template-rows: auto 1fr; }
+  form { border-bottom: 1px solid var(--line); }
+  input { width: 100%; border: 0; outline: 0; padding: 22px 28px; font: inherit; font-size: 24px;
+          color: inherit; background: none; }
+  input::placeholder { color: #a3a69f; }
+  form:focus-within { border-color: var(--ink); }
+  main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); min-height: 0; }
+  .watch { background: #111; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+  video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  .strip { position: relative; height: 34px; background: #1d1f1d; cursor: pointer; }
+  .strip i { position: absolute; top: 9px; bottom: 9px; min-width: 5px; background: #6b6e67; }
+  .strip i.on { background: var(--mark); top: 4px; bottom: 4px; }
+  .strip b { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .side { overflow-y: auto; border-left: 1px solid var(--line); }
+  .hit { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none;
+         border: 0; border-bottom: 1px solid var(--line); padding: 16px 24px; cursor: pointer; }
+  .hit:hover { background: #f7f7f5; }
+  .hit time { font-variant-numeric: tabular-nums; font-weight: 600; display: block; }
+  .hit span { color: var(--soft); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .hit.on { box-shadow: inset 5px 0 var(--mark); }
+  .hit.on span { color: var(--ink); -webkit-line-clamp: 12; }
+  .hit .now { background: var(--mark); }
+  .note { padding: 18px 24px; color: var(--soft); }
+  @media (max-width: 760px) {
+    input { padding: 16px; font-size: 19px; }
+    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    video { height: 56vw; }
+    .side { border-left: 0; }
+  }
+</style>
+<form role="search"><input name="q" autocomplete="off" autofocus aria-label="Ask about this recording"></form>
+<main>
+  <div class="watch"><video controls playsinline src="/media"></video><div class="strip"><b></b></div></div>
+  <div class="side" aria-live="polite"><p class="note"></p></div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const video = $("video"), strip = $(".strip"), side = $(".side"), input = $("input");
+let lines = [], hits = [], current = -1;
+
+const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const note = text => side.replaceChildren(make("p", "note", text));
+
+fetch("/info").then(r => r.json()).then(info => {
+  lines = info.lines; document.title = info.title;
+  input.placeholder = "Ask about " + info.title; note("Results show up here.");
+});
+
+function show(i, play = true) {
+  current = i;
+  document.querySelectorAll(".hit, .strip i").forEach(e => e.classList.toggle("on", +e.dataset.i === i));
+  video.currentTime = hits[i].start;
+  if (play) video.play().catch(() => {});
+}
+
+function draw() {
+  strip.querySelectorAll("i").forEach(e => e.remove());
+  if (!hits.length) return note("Nothing in this recording matches.");
+  side.replaceChildren(...hits.map((h, i) => {
+    const b = make("button", "hit"), text = make("span");
+    b.dataset.i = i;
+    for (const l of lines) if (l.start >= h.start - .01 && l.end <= h.end + .01) {
+      const s = make("a", "", l.text + " "); s.dataset.start = l.start; s.dataset.end = l.end; text.append(s);
+    }
+    b.append(make("time", "", clock(h.start)), text); b.onclick = () => show(i); return b;
+  }));
+  hits.forEach((h, i) => { const m = make("i"); m.dataset.i = i;
+    m.style.left = 100 * h.start / video.duration + "%"; m.style.width = 100 * (h.end - h.start) / video.duration + "%"; strip.append(m); });
+  show(0);
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const q = input.value.trim(); if (!q) return;
+  try {
+    const r = await fetch("/search?q=" + encodeURIComponent(q));
+    if (!r.ok) throw 0;
+    hits = await r.json(); draw();
+  } catch { note("Search stopped working. Is lecture-search still running in the terminal?"); }
+};
+strip.onclick = e => {
+  if (e.target.tagName === "I") return show(+e.target.dataset.i);
+  const box = strip.getBoundingClientRect();
+  video.currentTime = video.duration * (e.clientX - box.left) / box.width;
+};
+video.ontimeupdate = () => {
+  $(".strip b").style.left = 100 * video.currentTime / video.duration + "%";
+  document.querySelectorAll(".hit.on a").forEach(a =>
+    a.classList.toggle("now", video.currentTime >= a.dataset.start - .15 && video.currentTime < a.dataset.end));
+};
+</script>
+</html>
