@@ -193,7 +193,8 @@ function frames(p, box) {
   if (p > 0) for (const r of course) if (!r.times.length) { pen.globalAlpha = p; pen.fillStyle = "#33352f"; pen.fillRect(...r.row); }
   for (const t of tiles) {
     const wait = t.delay * .35, q = ease(Math.min(1, Math.max(0, (p - wait) / (1 - .35))));
-    const at = t.wall.map((a, k) => a + (t.slot[k] - a) * q);
+    const from = settled < 1 ? t.was.map((a, k) => a + (t.wall[k] - a) * ease(settled)) : t.wall;
+    const at = from.map((a, k) => a + (t.slot[k] - a) * q);
     pen.globalAlpha = 1 - q * (t.of === current ? 0 : .5);
     picture(t, at);
   }
@@ -226,6 +227,17 @@ function draw() {
     picture(f.tile, at, f.image.complete && f.image.naturalWidth ? f.image : null);
     if (q < 1) { pen.strokeStyle = "#ffd84d"; pen.lineWidth = 3; pen.strokeRect(...at); }
   }
+}
+
+let settled = 1;
+function arrive(before) {                                      // a new recording joins the wall, and the others make room
+  const base = main.clientHeight, start = performance.now(), key = t => t.of.name + "/" + t.index;
+  const old = new Map(before.map(t => [key(t), t.wall]));
+  for (const t of tiles) t.was = old.get(key(t)) || [t.wall[0] + t.wall[2] / 2, base, 0, 0];
+  (function step(now) {
+    settled = moment ? 1 : Math.min(1, Math.max(0, (now - start) / 1200)); draw();
+    if (settled < 1) requestAnimationFrame(step);
+  })(start);
 }
 
 let flights = [];
@@ -438,11 +450,12 @@ function contents() {                                          // beside a video
 // ---- The recordings. Called again whenever one is added.
 
 function shelve(list) {
+  const before = tiles;
   course = list.map(r => {
     const old = course.find(o => o.name === r.name);
     if (old) return old;
-    r.sheet = new Image(); r.sheet.onload = () => { pack(r); draw(); };
-    if (r.times.length) r.sheet.src = file(r, "sheet.jpg");
+    r.sheet ||= new Image(); r.sheet.onload = () => { pack(r); draw(); };
+    if (r.times.length && !r.sheet.src) r.sheet.src = file(r, "sheet.jpg");
     return r;
   });
   const step = Math.max(1, course.reduce((n, r) => n + r.times.length, 0) / 1500);   // more pictures than this are too small to see
@@ -464,6 +477,7 @@ function shelve(list) {
     main.append(list);
   }
   layout();
+  if (before.length && tiles.length && !found() && !calm.matches) arrive(before);
 }
 
 source.course().then(list => {
@@ -520,12 +534,19 @@ async function add(list) {
   }
 }
 
+async function pictures(list) {                                // load a new recording's pictures before it joins the wall
+  await Promise.all(list.filter(r => r.times.length && !course.some(o => o.name === r.name)).map(r => {
+    r.sheet = new Image(); r.sheet.src = file(r, "sheet.jpg"); return r.sheet.decode().catch(() => {});
+  }));
+  return list;
+}
+
 let jobs = [];
 async function watch() {
   clearTimeout(watching);
   try { jobs = await source.jobs(); } catch { watching = setTimeout(watch, 3000); return; }
   const done = jobs.filter(j => j.done).length;
-  if (done > finished) { finished = done; shelve(await source.course()); }
+  if (done > finished) { finished = done; shelve(await pictures(await source.course())); }
   show();
   if (jobs.some(j => !j.done && !j.error)) watching = setTimeout(watch, 1000);
 }
