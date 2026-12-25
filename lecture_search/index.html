@@ -89,6 +89,7 @@
   .shelf b { flex: 1; min-width: 0; padding: 14px 20px; font-weight: 600; }
   .shelf input { flex: 1; min-width: 0; margin: 10px 20px; font: inherit; padding: 4px 0; border: 0; border-bottom: 1px solid var(--soft); }
   .shelf.on { box-shadow: inset 5px 0 var(--mark); }
+  .note button { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
   .note { padding: 20px 24px; color: var(--soft); }
   #tip { position: absolute; background: #fff; padding: 4px 10px; font-size: 14px; pointer-events: none; white-space: nowrap;
          visibility: hidden; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -274,6 +275,9 @@ const send = async path => { const r = await fetch(path, { method: "POST", heade
 const source = typeof site === "object" ? site : {              // an exported page brings its own, in site.js
   course: () => json("/course"),
   ask: (q, course) => json("/search?q=" + encodeURIComponent(q) + "&course=" + encodeURIComponent(course)),
+  refine: (q, course) => json("/search?read=1&q=" + encodeURIComponent(q) + "&course=" + encodeURIComponent(course)),
+  reader: () => json("/reader"),
+  getReader: () => send("/reader"),
   lines: r => json("/lines/" + encodeURIComponent(r.name)),
   file: (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path,
   media: r => "/media/" + encodeURIComponent(r.name),
@@ -323,6 +327,7 @@ function follow() {
 }
 
 function choose(i, play = true) {
+  touched = i > 0;
   hits.on = i;
   side.querySelectorAll(".hit").forEach((e, n) => e.classList.toggle("on", n === i));
   open(hits[i].of, hits[i].start, play); draw();
@@ -350,7 +355,30 @@ function recall() {
 }
 addEventListener("popstate", recall);
 
-let latest = 0;
+const dress = answer => answer.map(h => { const of = course.find(r => r.name === h.recording), image = new Image();
+  if (of.times.length) image.src = file(of, "frames/" + frameAt(of, h.start) + ".jpg");
+  return { ...h, of, image }; });
+
+let latest = 0, reader = false, touched = false;               // touched: another result was opened, so leave the list alone
+
+async function refine(q, mine) {                               // a language model reads the best passages and may pick a better first one
+  if (!reader) { if (source.getReader) side.append(offer()); return; }
+  const note = make("p", "Reading the best ones\u2026", "note reading"); side.prepend(note);
+  const answer = await source.refine(q, chosen).catch(() => null);
+  note.remove();
+  if (!answer?.length || mine !== latest || touched || !hits.length) return;
+  const same = answer[0].recording === hits[0].recording && answer[0].start === hits[0].start;
+  hits = dress(answer); hits.on = 0; side.replaceChildren(...hits.map(card));
+  if (same) { side.querySelector(".hit").classList.add("on"); gone(); draw(); } else { side.scrollTop = 0; choose(0, !video.paused); }
+}
+
+function offer() {
+  const row = make("p", "The first result is right more often with a language model that reads the passages. It downloads once (4 GB), runs on this computer, and needs about 5 GB of free memory. ", "note");
+  const b = make("button", "Download it"); b.type = "button"; row.append(b);
+  b.onclick = async () => { try { reader = (await source.getReader()).ready; row.remove(); watch(); } catch { b.textContent = "Didn't work, try again"; } };
+  return row;
+}
+
 async function ask(q) {
   const mine = ++latest;
   remember(q); document.title = q + " | Lecture search"; document.body.classList.add("busy");
@@ -359,16 +387,14 @@ async function ask(q) {
     answer = await source.ask(q, chosen);
     if (mine !== latest) return;                               // cleared, or asked something else, while waiting
   } catch { if (mine !== latest) return; document.body.classList.add("found"); side.replaceChildren(make("p", "Search stopped. Is lecture-search still running in the terminal?", "note")); return; }
-  hits = answer.map(h => { const of = course.find(r => r.name === h.recording), image = new Image();
-    if (of.times.length) image.src = file(of, "frames/" + frameAt(of, h.start) + ".jpg");
-    return { ...h, of, image }; });
+  hits = dress(answer);
   hits.on = 0; side.scrollTop = 0;
   if (!hits.length) side.replaceChildren(make("p", "Nothing matches. Try other words.", "note"));
   else side.replaceChildren(...hits.map(card));
   const weak = hits.length && hits[0].weak;
   if (weak) side.prepend(make("p", "No close match. These are the nearest moments.", "note"));
   const first = !found();
-  if (hits.length) choose(0, !first && !weak);
+  if (hits.length) { choose(0, !first && !weak); if (!weak) refine(q, mine); }
   if (!first) return draw();
   layout();
   const base = main.getBoundingClientRect(), place = e => { const b = e.getBoundingClientRect(); return [b.left - base.left, b.top - base.top, b.width, b.height]; };
@@ -573,6 +599,7 @@ source.course().then(list => {
   if (!tiles.length && course.length === 1) { start(); open(course[0], 0, false); }
   new ResizeObserver(layout).observe(main);
   if (source.jobs) { document.body.classList.add("can-add"); watch(); }
+  if (source.reader) source.reader().then(r => reader = r.ready).catch(() => {});
   if (course.length) recall();
 }).catch(() => { side.replaceChildren(make("p", "The recordings didn't load. Is lecture-search still running in the terminal?", "note")); document.body.classList.add("found"); });
 
@@ -622,6 +649,7 @@ async function watch() {
   try { jobs = await source.jobs(); } catch { watching = setTimeout(watch, 3000); return; }
   const done = jobs.filter(j => j.done).length;
   if (done > finished) { finished = done; shelve(await pictures(await source.course())); }
+  if (jobs.some(j => j.reader && j.done)) reader = true;
   show();
   if (jobs.some(j => !j.done && !j.error)) watching = setTimeout(watch, 1000);
 }

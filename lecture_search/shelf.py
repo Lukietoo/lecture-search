@@ -5,7 +5,7 @@ import shutil
 import threading
 from pathlib import Path
 
-from . import library
+from . import library, reader
 from .passages import sentences
 
 UPLOADS = "_recordings"  # inside the library; a recording's own folder never starts with "_"
@@ -45,6 +45,8 @@ class Shelf:
         self.recordings, self.jobs, self.lock = list(recordings), [], threading.Lock()
         self.lines = {r["name"]: sentences(r["words"]) for r in recordings}
         self.waiting = queue.Queue()
+        have = reader.find()
+        self.reader = reader.Reader(have) if have else None
         if self.root:
             self.uploads = self.root / UPLOADS
             threading.Thread(target=self.work, daemon=True).start()
@@ -59,6 +61,31 @@ class Shelf:
                 path.unlink()  # an upload that was cut off
             elif not (library.folder_for(self.root, path) / "vectors.npy").exists():
                 self.start(path)
+
+    def get_reader(self):
+        """Download the optional model in the background, once."""
+        with self.lock:
+            if self.reader or any(j.get("reader") and not j["done"] and not j["error"] for j in self.jobs):
+                return
+            job = {"id": len(self.jobs), "title": "Better first results", "step": "Downloading", "at": 0, "total": reader.SIZE,
+                   "done": False, "error": "", "share": True, "reader": True}
+            self.jobs.append(job)
+
+        def download():
+            stop = threading.Event()
+
+            def watch():
+                while not stop.wait(1):
+                    job["at"] = min(reader.on_disk(), reader.SIZE)
+            threading.Thread(target=watch, daemon=True).start()
+            try:
+                self.reader = reader.Reader(reader.find(download=True))
+                job["done"] = True
+            except Exception as e:
+                job["error"] = plain(e)
+            finally:
+                stop.set()
+        threading.Thread(target=download, daemon=True).start()
 
     def find(self, name):
         return next((r for r in self.recordings if r["name"] == name), None)
@@ -83,8 +110,9 @@ class Shelf:
                 n += 1
 
     def start(self, path):
-        job = {"id": len(self.jobs), "title": path.stem, "step": "Waiting", "at": 0, "total": 0, "done": False, "error": ""}
-        self.jobs.append(job)
+        with self.lock:
+            job = {"id": len(self.jobs), "title": path.stem, "step": "Waiting", "at": 0, "total": 0, "done": False, "error": ""}
+            self.jobs.append(job)
         self.waiting.put((job, path))
         return job
 

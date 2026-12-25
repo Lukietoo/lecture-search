@@ -5,6 +5,7 @@ from collections import Counter
 
 import numpy as np
 
+from .reader import CHOICES, WEIGHT
 from .wordtable import WordTable
 
 MODEL = "BAAI/bge-small-en-v1.5"
@@ -60,10 +61,11 @@ class Embedder:
         return float((self.table.documents(texts) @ self.table.documents([question])[0]).max())
 
 
-def search(question, recordings, embedder, top=5):
+def search(question, recordings, embedder, top=5, reader=None):
     """Best passages first, across all recordings. Passages that overlap a better one are dropped.
 
     Results are marked weak when nothing is close in meaning and no passage has most of the words.
+    With a reader (see reader.py), a language model reads the best ones and has a say in their order.
     """
     everything = [(r, p) for r in recordings for p in r["passages"]]
     if not tokens(question) or not everything:
@@ -83,9 +85,13 @@ def search(question, recordings, embedder, top=5):
             continue
         results.append({"recording": r["name"], "start": p["start"], "end": p["end"], "text": p["text"],
                         "board": p.get("board", []), "score": float(combined[i]), "weak": weak})
-        if len(results) == top:
+        if len(results) == max(top, CHOICES if reader else 0):
             break
-    return results
+    if reader and not weak:
+        for r, chance in zip(results, reader.choose(question, [r["text"] for r in results[:CHOICES]])):
+            r["score"] += WEIGHT * float(chance)
+        results.sort(key=lambda r: -r["score"])
+    return results[:top]
 
 
 def searchable(passage):

@@ -5,11 +5,11 @@ QUESTIONS = json.loads((Path(__file__).parents[1] / "eval" / "questions.json").r
 
 
 def test_questions_split_by_lecture():
-    sets = {s: [q for q in QUESTIONS if q["set"] == s] for s in ("tune", "held-out", "fresh")}
-    assert len(sets["tune"]) == len(sets["held-out"]) == 30 and len(sets["fresh"]) == 40
+    sets = {s: [q for q in QUESTIONS if q["set"] == s] for s in ("tune", "held-out", "fresh", "final")}
+    assert len(sets["tune"]) == len(sets["held-out"]) == 30 and len(sets["fresh"]) == len(sets["final"]) == 40
     lectures = [{q["lecture"] for q in s} for s in sets.values()]
     assert sum(map(len, lectures)) == len(set.union(*lectures))
-    assert len({q["question"] for q in QUESTIONS}) == 100
+    assert len({q["question"] for q in QUESTIONS}) == 140
 
 
 def test_added_answers_are_not_already_listed():

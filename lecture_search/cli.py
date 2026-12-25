@@ -10,7 +10,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from . import library
+from . import library, reader
 from .search import Embedder, search
 from .shelf import look, process
 
@@ -53,6 +53,7 @@ def main(argv=None):
     add.add_argument("media", type=Path)
     add.add_argument("--model", default="small.en", help="Whisper model (default: small.en)")
     add.add_argument("--course", help="put it in this course, for example \"Math 54\"")
+    commands.add_parser("reader", help="download a 4 GB language model that gets the first result right more often")
     commands.add_parser("reindex", help="rebuild search after an update, without transcribing again")
     ask = commands.add_parser("ask", help="search from the terminal")
     ask.add_argument("question")
@@ -77,6 +78,9 @@ def main(argv=None):
     if args.command in ("add", "open") and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         raise SystemExit("ffmpeg is not installed. On a Mac: brew install ffmpeg")
 
+    if args.command == "reader":
+        print(f"The model is in {reader.find(download=True)}")
+        return
     if args.command == "add":
         if not args.media.is_file():
             raise SystemExit(f"No such file: {args.media}")
@@ -114,7 +118,8 @@ def main(argv=None):
             if not recordings:
                 raise SystemExit(f"No course called {args.course}. Found: {', '.join(courses) or 'none'}")
         titles = {r["name"]: r["title"] for r in recordings}
-        results = search(args.question, recordings, Embedder(), top=3)
+        have = reader.find()
+        results = search(args.question, recordings, Embedder(), top=3, reader=have and reader.Reader(have))
         if not results or results[0]["weak"]:
             print("No close match." + (" The nearest moments:" if results else ""))
         for r in results:

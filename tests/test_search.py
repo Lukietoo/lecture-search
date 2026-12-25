@@ -180,3 +180,22 @@ def test_the_word_table_settles_borderline_matches():
     one = [recording("a", [{"start": 0, "end": 10, "text": "row"}], FakeEmbedder())]
     assert search("sourdough bread", one, Borderline(.3))[0]["weak"]
     assert not search("sourdough bread", one, Borderline(.6))[0]["weak"]
+
+
+class FakeReader:
+    """Always sure the last text it is given is the answer."""
+
+    def choose(self, question, texts):
+        self.seen = texts
+        return [0.0] * (len(texts) - 1) + [1.0]
+
+
+def test_a_reader_can_change_the_order_but_not_past_a_clear_winner():
+    texts = [f"the dog barks {'loudly ' * i}" for i in range(8)] + ["cats"]
+    parts = [{"start": i * 10, "end": i * 10 + 9, "text": t} for i, t in enumerate(texts)]
+    embedder, reader = FakeEmbedder(), FakeReader()
+    close = [{"name": "a", "passages": parts, "vectors": np.tile(embedder.documents(["dog"]), (9, 1))}]
+    plain = search("dog barks", close, embedder, top=6)
+    read = search("dog barks", close, embedder, top=5, reader=reader)
+    assert reader.seen == [r["text"] for r in plain]
+    assert read[0]["text"] == plain[5]["text"] and len(read) == 5
