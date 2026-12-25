@@ -9,6 +9,7 @@ from lecture_search import library
 from lecture_search.passages import passages, sentences
 from lecture_search.search import bm25, combine, search
 from lecture_search.server import byte_range, make_server
+from lecture_search.shelf import Shelf
 
 
 def words(text, gap=0.5):
@@ -116,7 +117,7 @@ def test_add_load_and_serve(tmp_path):
     media.write_bytes(bytes(range(100)))
     folder = make_library(tmp_path / "lib", media, "The row picture. " * 20 + "The dog barks. " * 40)
     (folder / "sheet.jpg").write_bytes(b"jpg")
-    server = make_server(library.load(tmp_path / "lib"), FakeEmbedder(), port=0)
+    server = make_server(Shelf(library.load(tmp_path / "lib"), FakeEmbedder()), port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
