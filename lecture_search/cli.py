@@ -63,7 +63,10 @@ def main(argv=None):
     recordings = library.load(args.library, args.name)
     if args.command == "ask":
         titles = {r["name"]: r["title"] for r in recordings}
-        for r in search(args.question, recordings, Embedder(), top=3):
+        results = search(args.question, recordings, Embedder(), top=3)
+        if not results or results[0]["weak"]:
+            print("No close match." + (" The nearest moments:" if results else ""))
+        for r in results:
             print(f"{titles[r['recording']]}, {clock(r['start'])}\n    {r['text'][:160]}")
         return
     from .server import make_server

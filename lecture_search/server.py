@@ -43,6 +43,8 @@ def make_server(recordings, embedder, port=8000):
                 for h in hits:
                     h["lines"] = [s for s in lines[h["recording"]] if h["start"] <= s["start"] and s["end"] <= h["end"]]
                 self.json(hits)
+            elif parts[0] == "lines" and recording:
+                self.json(lines[recording["name"]])
             elif parts[0] == "media" and recording:
                 self.media(Path(recording["media"]))
             elif parts[0] == "files" and recording and re.fullmatch(r"sheet\.jpg|frames/\d+\.jpg", "/".join(parts[2:])):
