@@ -65,7 +65,8 @@ def main(argv=None):
     else:
         recordings = library.load(args.library, args.name)
     if args.command == "export":
-        from .export import WordTable, export
+        from .export import export
+        from .wordtable import WordTable
         if not all("=" in pair for pair in args.youtube):
             raise SystemExit("Write --youtube as RECORDING=VIDEO_ID")
         export(recordings, args.folder, WordTable(), dict(pair.split("=", 1) for pair in args.youtube),

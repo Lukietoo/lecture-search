@@ -63,7 +63,7 @@ To repeat the scores, add the six lectures and run `python eval/run.py --set hel
 - Handwriting is often misread, and formulas are mostly missed.
 - It has not been scored on lectures with slides, only on these six with a blackboard.
 - The first result is wrong about a third of the time, so look at the top three.
-- It warns you when nothing matches well, but some unrelated questions get past that check.
+- It warns you when nothing matches well. On questions it wasn't tuned on, it caught 47 of 48 checks with unrelated ones and wrongly warned about 1 of 22 real ones (it doubted "is it for young people" in a meeting).
 - Speakers in a meeting are not told apart.
 - English only by default. Other languages need `--model small`, and the search model is still English.
 

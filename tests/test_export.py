@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 
 from lecture_search import export as module
-from lecture_search.export import WordTable, export, tensor
+from lecture_search.export import export
 from lecture_search.search import bm25
+from lecture_search.wordtable import WordTable, tensor
 
 VOCABULARY = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "row", "column", "piv", "##ot", "##s", "the", "what", "is", "a", "?", "'", "cafe", "dog"]
 
