@@ -30,9 +30,12 @@ def main(argv=None):
         if not args.media.is_file():
             raise SystemExit(f"No such file: {args.media}")
         from .transcribe import transcribe
+        partial = library.folder_for(args.library, args.media) / "partial.json"
         words = transcribe(args.media, args.model,
-                           lambda at, total: print(f"\r{clock(at)} of {clock(total)}", end="", flush=True))
+                           lambda at, total: print(f"\r{clock(at)} of {clock(total)}", end="", flush=True),
+                           partial)
         folder = library.add(args.library, args.media, words, Embedder())
+        partial.unlink(missing_ok=True)
         print(f"\nAdded {folder.name}")
         return
     recording = library.load(args.library, args.name)

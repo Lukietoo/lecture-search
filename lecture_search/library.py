@@ -12,9 +12,13 @@ def slug(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "recording"
 
 
+def folder_for(root, media):
+    return Path(root) / slug(Path(media).stem)
+
+
 def add(root, media, words, embedder):
     media = Path(media).resolve()
-    folder = Path(root) / slug(media.stem)
+    folder = folder_for(root, media)
     folder.mkdir(parents=True, exist_ok=True)
     parts = passages(sentences(words))
     if not parts:
