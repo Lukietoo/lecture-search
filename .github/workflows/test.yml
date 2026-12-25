@@ -56,3 +56,14 @@ jobs:
           lecture-search ask "how much does the wood cost" | tee answer.txt
           sed -n 2p answer.txt | grep -iE "budget|wood"
           python -c "import json,glob; t=str(json.load(open(glob.glob('library/*/frames.json')[0]))['readings']); print(t); assert 'Budget' in t"
+      - name: Use the page in Safari's and Firefox's engines
+        run: |
+          pip install playwright
+          playwright install webkit firefox
+          python tests/browser.py talk.mp4 "how much does the wood cost"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: "*-*.png"
+          if-no-files-found: ignore

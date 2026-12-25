@@ -17,7 +17,14 @@ class WordTable:
         from tokenizers import Tokenizer
         if folder is None:
             from huggingface_hub import snapshot_download
-            folder = snapshot_download(WORDS, allow_patterns=["tokenizer.json", "model.safetensors"])
+            files = ["tokenizer.json", "model.safetensors"]
+            try:  # quiet and offline once it is on this computer
+                folder = snapshot_download(WORDS, allow_patterns=files, local_files_only=True)
+                missing = not all((Path(folder) / f).exists() for f in files)
+            except FileNotFoundError:
+                missing = True
+            if missing:
+                folder = snapshot_download(WORDS, allow_patterns=files)
         self.tokenizer = Tokenizer.from_file(str(Path(folder) / "tokenizer.json"))
         self.tokenizer.no_truncation()
         self.tokenizer.no_padding()
