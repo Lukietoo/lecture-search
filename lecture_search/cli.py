@@ -95,11 +95,11 @@ def main(argv=None):
     else:
         recordings = library.load(args.library, args.name)
     if args.command == "export":
-        from .export import export
+        from .export import SIZE, export
         from .wordtable import WordTable
         if not all("=" in pair for pair in args.youtube):
             raise SystemExit("Write --youtube as RECORDING=VIDEO_ID")
-        export(recordings, args.folder, WordTable(), dict(pair.split("=", 1) for pair in args.youtube),
+        export(recordings, args.folder, WordTable(size=SIZE), dict(pair.split("=", 1) for pair in args.youtube),
                args.credit, args.credit_url, args.example)
         print(f"Wrote {args.folder}. Put it on any web host, or try it with: npx serve {args.folder}")
         return

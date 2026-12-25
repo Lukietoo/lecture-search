@@ -44,7 +44,7 @@ Search covers every recording you have added. To search only one, use `--in`, fo
 
 The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. Only publish recordings you are allowed to share.
 
-The full search model is too big for a web page, so the exported page uses a smaller one, about 8 MB. On 30 of the questions, searching six lectures at once, the right moment is first for 14 and in the top three for 21, against 16 and 25 for the full version. The YouTube player has only been tested against a stand-in, not YouTube itself.
+The full search model is too big for a web page, so the exported page uses a smaller one, about 4 MB. On the 70 questions below, searching all ten lectures at once, the right moment is first for 34 and in the top three for 50, against 36 and 57 for the full version. The YouTube player has only been tested against a stand-in, not YouTube itself.
 
 ## How well it works so far
 
