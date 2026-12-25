@@ -59,8 +59,8 @@ const site = (() => {
     if (!words.size) return [];
     const key = keywords(query), best = Math.max(...key), near = table ? meaning(query) : new Float64Array(passages.length);
     const total = near.map((s, i) => s + (best ? data.weight * key[i] / best : 0));
-    const everyWord = passages.some(p => [...words].every(w => p.counts.has(w)));
-    const weak = !everyWord && (table ? Math.max(...near) < data.weak : true), kept = [];
+    const mostWords = passages.some(p => [...words].filter(w => p.counts.has(w)).length > words.size / 2);
+    const weak = !mostWords && (table ? Math.max(...near) < data.weak : true), kept = [];
     if (!table && !best) return [];
     for (const i of [...passages.keys()].sort((a, b) => total[b] - total[a] || a - b)) {
       const p = passages[i];
