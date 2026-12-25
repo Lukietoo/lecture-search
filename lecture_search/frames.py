@@ -1,6 +1,8 @@
 """Keep one frame each time the picture changes, and read the text in it."""
 import json
+import logging
 import subprocess
+from collections import deque
 
 import numpy as np
 
@@ -55,24 +57,42 @@ def thumb(frame, size=32):
 
 
 def changes(frames, threshold=9, min_gap=MIN_GAP_SECONDS, max_gap=MAX_GAP_SECONDS):
-    """Keep a frame when it differs from the last kept one, or when half a minute has passed."""
-    last, last_time = None, None
+    """Keep a frame when it differs from the last kept one, or when half a minute has passed.
+
+    A new slide of black text on white changes few pixels, while a person walking changes many.
+    So when the picture normally holds still, a change in any one spot counts.
+    """
+    kept, kept_time, before, waiting = None, None, None, None
+    moves = deque(maxlen=20)
     for time, frame in frames:
-        if last is not None and time - last_time < min_gap:
-            continue
         small = thumb(frame)
-        if small.std() < 2:
+        if small.std() < 1:
             continue  # a blank screen, such as a fade to black
-        if last is None or np.abs(small - last).mean() > threshold or time - last_time >= max_gap:
-            last, last_time = small, time
+        still = len(moves) < 3 or np.median(moves) < 0.3
+        if before is not None:
+            moves.append(np.abs(small - before).mean())
+        before = small
+        difference = None if kept is None else np.abs(small - kept)
+        changed = kept is None or difference.mean() > threshold or (still and difference.max() > 5)
+        if kept is not None and time - kept_time < min_gap:
+            waiting = (time, frame) if changed else None
+            continue
+        waiting = None
+        if changed or time - kept_time >= max_gap:
+            kept, kept_time = small, time
             yield time, frame
+    if waiting:
+        yield waiting  # the recording ended soon after its last change
 
 
 class Reader:
     """Reads printed and handwritten text with RapidOCR, on this computer."""
     def __init__(self):
         from rapidocr import RapidOCR
+        logging.disable(logging.INFO)  # it announces every model file
         self.engine = RapidOCR()
+        logging.disable(logging.NOTSET)
+        logging.getLogger("RapidOCR").setLevel(logging.ERROR)
 
     def __call__(self, frame, sure=0.8):
         import cv2
