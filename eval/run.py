@@ -1,7 +1,7 @@
 """Score search on questions with known answers.
 
 A result is right if it starts within 30 seconds of a place where the lecture starts answering.
-Usage: python eval/run.py --library library [--set held-out] [--misses]
+Usage: python eval/run.py --library library [--set held-out|fresh] [--misses]
 """
 import argparse
 import json
@@ -31,7 +31,7 @@ def by_score(scores, passages, top=3):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", default="library")
-    parser.add_argument("--set", choices=["tune", "held-out"], default="tune")
+    parser.add_argument("--set", choices=["tune", "held-out", "fresh"], default="tune")
     parser.add_argument("--course", action="store_true", help="search all lectures at once, not only the right one")
     parser.add_argument("--misses", action="store_true", help="list the questions that were missed")
     args = parser.parse_args()
