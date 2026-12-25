@@ -3,17 +3,22 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 from test_search import FakeEmbedder, words
 
 from lecture_search import library
+from lecture_search.cli import default_library
+from lecture_search.cli import serve as serve_on
 from lecture_search.server import make_server
 from lecture_search.shelf import Shelf
 
 
 def fake_process(root, media, embedder, report):
     """Stands in for speech to text. A file that says "bad" can't be read."""
+    if b"offline" in media.read_bytes():
+        raise OSError("No connection.")
     if b"bad" in media.read_bytes():
         raise SystemExit("Could not read audio")
     report("Transcribing", 1, 2)
@@ -75,6 +80,30 @@ def test_a_bad_file_is_reported_and_removed(serve, tmp_path):
     settle(shelf)
     assert shelf.jobs[0]["error"] == "No sound could be read from this file"
     assert list((tmp_path / "_recordings").iterdir()) == [] and shelf.recordings == []
+
+
+def test_a_good_file_is_kept_when_something_else_fails(serve, tmp_path):
+    shelf, base = serve()
+    post(base, "x.mp3", b"offline")
+    settle(shelf)
+    assert shelf.jobs[0]["error"].startswith("No connection. It will try again")
+    assert [p.name for p in (tmp_path / "_recordings").iterdir()] == ["x.mp3"]
+
+
+def test_a_busy_port_moves_to_the_next(tmp_path):
+    first, port = serve_on(Shelf([], FakeEmbedder()), 8790)
+    second, other = serve_on(Shelf([], FakeEmbedder()), port)
+    first.server_close(), second.server_close()
+    assert other > port
+
+
+def test_the_library_does_not_depend_on_where_you_run_it(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert default_library() == Path.home() / "lecture-search"
+    talk = tmp_path / "talk.mp3"
+    talk.write_bytes(b"sound")
+    fake_process(tmp_path / "library", talk, FakeEmbedder(), lambda *a: None)
+    assert default_library() == Path("library")
 
 
 def test_names_cannot_leave_the_library(serve, tmp_path):

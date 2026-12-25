@@ -6,18 +6,22 @@ It transcribes the recording on your computer, splits the transcript into short 
 
 ## Run it
 
-You need Python 3.10 or newer and [ffmpeg](https://ffmpeg.org).
+On a Mac with [Homebrew](https://brew.sh):
 
 ```
-pip install .
-lecture-search open
+brew install ffmpeg uv
+uvx --python 3.13 --from git+https://github.com/Lukietoo/lecture-search lecture-search
 ```
 
-Then go to http://127.0.0.1:8000 and drop a recording on the page. It shows the progress, and you can search it when it's done. If you stop partway, it continues from the last five-minute chunk the next time you run `open`.
+On anything else, install [ffmpeg](https://ffmpeg.org) and Python 3.10 or newer, download this repository, and run `pip install .` and then `lecture-search`. Windows is untested.
 
-Everything stays in a `library` folder where you ran the command, including a copy of each recording you drop in.
+It opens a page in your browser. Drop a recording on it. It shows the progress, and you can search it when it's done. If you stop partway, it continues from the last five-minute chunk the next time you start it.
+
+Everything stays in a `lecture-search` folder in your home folder, including a copy of each recording you drop in.
 
 To see your recordings or remove one, click any picture on the wall (or any recording in the list). Removing one deletes that copy, but never a file you added from the terminal.
+
+If you run it in a folder that has a `library` from an earlier version, it uses that one. `--library` picks another place.
 
 You can also work from the terminal, which leaves the recording where it is:
 

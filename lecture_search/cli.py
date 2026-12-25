@@ -1,6 +1,13 @@
-"""lecture-search add VIDEO | ask QUESTION | open | export FOLDER"""
+"""lecture-search | add VIDEO | ask QUESTION | open | export FOLDER
+
+With no command it opens the page.
+"""
 import argparse
 import json
+import shutil
+import sys
+import threading
+import webbrowser
 from pathlib import Path
 
 from . import library
@@ -21,10 +28,27 @@ def report(step, at, total, seen=[""]):
     print(f"\r{clock(at)} of {clock(total)}", end="", flush=True)
 
 
+def default_library():
+    """./library if there is one, else one place for everything, so it doesn't matter where you run this."""
+    here = Path("library")
+    return here if library.names(here) else Path.home() / "lecture-search"
+
+
+def serve(shelf, port):
+    """A server on this port, or on the next free one."""
+    from .server import make_server
+    for p in range(port, port + 20):
+        try:
+            return make_server(shelf, p), p
+        except OSError:
+            continue
+    raise SystemExit(f"Ports {port} to {port + 19} are all in use. Pick another with --port")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="lecture-search", description=__doc__)
-    parser.add_argument("--library", default="library", help="folder for transcripts (default: ./library)")
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument("--library", type=Path, help="folder for transcripts (default: ./library if there is one, else ~/lecture-search)")
+    commands = parser.add_subparsers(dest="command")
     add = commands.add_parser("add", help="transcribe a recording and make it searchable")
     add.add_argument("media", type=Path)
     add.add_argument("--model", default="small.en", help="Whisper model (default: small.en)")
@@ -35,6 +59,7 @@ def main(argv=None):
     view = commands.add_parser("open", help="search in the browser")
     view.add_argument("--in", dest="name")
     view.add_argument("--port", type=int, default=8000)
+    view.add_argument("--no-browser", action="store_true", help="only print the address")
     web = commands.add_parser("export", help="write a copy of the page that needs no server")
     web.add_argument("folder", type=Path)
     web.add_argument("--in", dest="name")
@@ -44,6 +69,11 @@ def main(argv=None):
     web.add_argument("--credit-url", default="", help="where the credit links to")
     web.add_argument("--example", action="append", default=[], help="a question to offer visitors, can be repeated")
     args = parser.parse_args(argv)
+    if not args.command:
+        args = parser.parse_args([*(sys.argv[1:] if argv is None else argv), "open"])
+    args.library = args.library or default_library()
+    if args.command in ("add", "open") and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        raise SystemExit("ffmpeg is not installed. On a Mac: brew install ffmpeg")
 
     if args.command == "add":
         if not args.media.is_file():
@@ -81,10 +111,12 @@ def main(argv=None):
         for r in results:
             print(f"{titles[r['recording']]}, {clock(r['start'])}\n    {r['text'][:160]}")
         return
-    from .server import make_server
     from .shelf import Shelf
-    server = make_server(Shelf(recordings, Embedder(), args.library), args.port)
-    print(f"Open http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
+    server, port = serve(Shelf(recordings, Embedder(), args.library), args.port)
+    address = f"http://127.0.0.1:{port}"
+    print(f"Open {address}  (Ctrl+C to stop)\nRecordings are kept in {args.library.resolve()}")
+    if not args.no_browser:
+        threading.Timer(.3, webbrowser.open, [address]).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

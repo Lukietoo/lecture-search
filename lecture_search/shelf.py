@@ -13,8 +13,10 @@ UPLOADS = "_recordings"  # inside the library; a recording's own folder never st
 
 def process(root, media, embedder, model="small.en", report=lambda step, at, total: None):
     """Transcribe a recording, read its pictures and make it searchable. Returns its folder."""
-    from .transcribe import transcribe
+    from .transcribe import downloaded, transcribe
     partial = library.folder_for(root, media) / "partial.json"
+    if not downloaded(model):
+        report("Downloading the speech model (about 500 MB, only the first time)", 0, 0)
     words = transcribe(media, model, lambda at, total: report("Transcribing", at, total), partial)
     folder = library.add(root, media, words)
     partial.unlink(missing_ok=True)
@@ -34,7 +36,7 @@ def look(folder, media, report):
 def plain(error):
     """One line for the page. The terminal version names files and ffmpeg's own errors."""
     text = str(error).strip() or type(error).__name__
-    return "No sound could be read from this file" if text.startswith("Could not read audio") else text.splitlines()[0][:200]
+    return "No sound could be read from this file" if text.startswith("Could not read audio") else text.splitlines()[0][:200].rstrip(".")
 
 
 class Shelf:
@@ -108,7 +110,9 @@ class Shelf:
                 self.lines[added["name"]] = sentences(added["words"])
                 self.recordings = sorted([*self.recordings, added], key=lambda r: library.natural(r["name"]))
                 job["done"] = True
-            except (Exception, SystemExit) as e:
+            except Exception as e:  # nothing wrong with the recording, so keep it. `pick_up` tries again
+                job["error"] = plain(e) + ". It will try again the next time you open lecture-search."
+            except SystemExit as e:
                 job["error"] = plain(e)
                 folder = library.folder_for(self.root, path)
                 if not (folder / "transcript.json").exists():  # this upload can't be used, so drop our copy of it
