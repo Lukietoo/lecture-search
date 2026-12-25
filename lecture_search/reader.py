@@ -81,6 +81,16 @@ class Reader:
             total[order] += chance / chance.sum() / len(orders)
         return total
 
+    def agree(self, prompt):
+        """How likely the model is to pick A over B."""
+        with self.lock:
+            self.load()
+            ids = [self.tokenizer.token_to_id(x) for x in "AB"]
+            answer = self.model.generate_batch([self.tokens(prompt)], max_length=1, sampling_topk=1,
+                                               include_prompt_in_result=False, return_logits_vocab=True)[0]
+        a, b = np.array(answer.logits[0]).reshape(-1)[ids]
+        return float(1 / (1 + np.exp(b - a)))
+
     def write(self, prompt, length=200):
         with self.lock:
             self.load()

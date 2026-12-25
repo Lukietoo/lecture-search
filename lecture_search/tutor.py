@@ -19,13 +19,27 @@ ASK = """This is part of a lecture transcript. It was made by speech recognition
 
 Write one question that checks whether a student understood the main idea of this part, and the answer.
 - Ask why or how something works, or what follows from it. Don't ask what the lecturer said or did.
+- Ask one thing, in plain words, in 25 words or fewer. Don't give the answer away.
 - The student can't see the transcript or the board. The question must make sense alone, with every matrix, number or symbol it needs written out.
-- The answer must be supported by this part of the lecture, in one or two sentences.
+- The answer must be supported by this part of the lecture, in one sentence of 30 words or fewer.
 - If this part has no idea worth asking about (greetings, homework, small talk, half a calculation), reply only SKIP.
 
 Reply in exactly this form:
 Question: ...
 Answer: ..."""
+
+VERIFY = """Here is part of a lecture transcript, and a quiz question written from it with its answer.
+
+{text}
+
+Question: {question}
+Answer: {answer}
+
+Check it as a careful mathematician or scientist would. Is the answer true, does it answer the question, and does the question make sense to someone who can't see the lecture? Watch for a missing condition that makes the answer false.
+A. Yes, all of that.
+B. No, something is false, unclear or missing.
+Reply with the letter only."""
+SURE = 0.8  # the model sometimes writes a false answer, and doubts nearly all of those when asked again
 
 CHECK = """You are a fair teacher checking a student's quick typed answer to a question about a lecture.
 
@@ -107,7 +121,7 @@ class Tutor:
             key = self.key(part)
             if key not in self.saved:
                 question, answer = fields(reader.write(ASK.format(text=part["text"]), 160), "Question", "Answer")
-                usable = question and answer
+                usable = question and answer and reader.agree(VERIFY.format(text=part["text"], question=question, answer=answer)) >= SURE
                 self.saved[key] = {"question": question, "answer": answer, "streak": 0, "tries": 0, "due": 0} if usable else {"skip": True}
                 self.save()
             if self.saved[key].get("question"):
@@ -134,6 +148,6 @@ class Tutor:
 
 def spread(fresh, everything):
     """Take the parts not asked yet from all over the lecture, and not the opening first."""
-    order = sorted(range(len(everything)), key=lambda i: (i * 0.618034 + 0.4) % 1)
+    order = sorted(range(len(everything)), key=lambda i: (i * 0.618034 + 0.99) % 1)
     left = {p["start"] for p in fresh}
     return [everything[i] for i in order if everything[i]["start"] in left]

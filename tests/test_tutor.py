@@ -11,6 +11,9 @@ class FakeReader:
     def __init__(self):
         self.prompts = []
 
+    def agree(self, prompt):
+        return 0.1 if "poodle" in prompt else 0.99
+
     def write(self, prompt, length=0):
         self.prompts.append(prompt)
         if "Verdict:" in prompt:
@@ -62,6 +65,11 @@ def test_a_part_with_nothing_to_ask_is_skipped_for_good(lecture):
     skipped = [k for k, s in tutor.saved.items() if s.get("skip")]
     assert skipped and not set(skipped) & set(seen)
     assert tutor.progress() == {"parts": len(seen), "asked": len(seen), "known": len(seen), "missed": 0, "due": 0}
+
+
+def test_a_question_the_model_doubts_is_not_asked(tmp_path):
+    lecture = {"folder": tmp_path, "words": words("The poodle barks. " * 40)}
+    assert Tutor(lecture).next(FakeReader()) is None
 
 
 def test_no_answer_shows_the_answer_and_a_garbled_verdict_does_not_count(lecture):
