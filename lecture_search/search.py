@@ -7,6 +7,7 @@ import numpy as np
 
 MODEL = "BAAI/bge-small-en-v1.5"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+WEAK = 0.58  # real questions scored 0.59 or more on lectures and a meeting, most unrelated ones less
 STOP = set("a an and are as at be by do does for from how i in is it of on or that the this to "
            "was we what when where which who why will with you your did can he she they explain".split())
 
@@ -51,19 +52,25 @@ class Embedder:
 
 
 def search(question, recordings, embedder, top=5):
-    """Best passages first, across all recordings. Passages that overlap a better one are dropped."""
+    """Best passages first, across all recordings. Passages that overlap a better one are dropped.
+
+    Results are marked weak when nothing is close in meaning and no passage has all the words.
+    """
     everything = [(r, p) for r in recordings for p in r["passages"]]
     if not tokens(question) or not everything:
         return []
     meaning = np.concatenate([r["vectors"] for r in recordings]) @ embedder.query(question)
-    combined = combine(meaning, bm25(question, [searchable(p) for _, p in everything]))
+    texts = [searchable(p) for _, p in everything]
+    combined = combine(meaning, bm25(question, texts))
+    words = set(tokens(question))
+    weak = bool(meaning.max() < WEAK) and not any(words <= set(tokens(t)) for t in texts)
     results = []
     for i in np.argsort(-combined, kind="stable"):
         r, p = everything[i]
         if any(r["name"] == k["recording"] and p["start"] < k["end"] and k["start"] < p["end"] for k in results):
             continue
         results.append({"recording": r["name"], "start": p["start"], "end": p["end"], "text": p["text"],
-                        "board": p.get("board", []), "score": float(combined[i])})
+                        "board": p.get("board", []), "score": float(combined[i]), "weak": weak})
         if len(results) == top:
             break
     return results

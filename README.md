@@ -20,7 +20,7 @@ If you stop a transcription, run the same `add` command again and it continues f
 
 After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 
-Search covers every recording you have added. To search only one, use `--in`, for example `lecture-search open --in lecture-1`. Audio files work too, without the pictures.
+Search covers every recording you have added. To search only one, use `--in`, for example `lecture-search open --in lecture-1`. Audio files work too. They show the transcript instead of pictures.
 
 ## How well it works so far
 
@@ -48,6 +48,8 @@ To repeat the scores, add the six lectures and run `python eval/run.py --set hel
 
 - Handwriting is often misread, and formulas are mostly missed.
 - The first result is wrong about a third of the time, so look at the top three.
+- It warns you when nothing matches well, but some unrelated questions get past that check.
+- Speakers in a meeting are not told apart.
 - English only by default. Other languages need `--model small`, and the search model is still English.
 
 ## Tests

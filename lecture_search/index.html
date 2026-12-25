@@ -24,6 +24,21 @@
   .left { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
   .screen { min-height: 0; background: var(--back); }
   video { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .screen { display: flex; flex-direction: column; }
+  video { flex: 1; min-height: 0; }
+  #script { display: none; background: #fff; flex: 1; min-height: 0; overflow-y: auto; padding: 28px max(28px, 7%) 40vh; font-size: 22px;
+            line-height: 1.6; color: #8b8e87; border-right: 1px solid var(--line); position: relative; }
+  #script span { cursor: pointer; }
+  #script span:hover { color: var(--ink); }
+  #script .now { color: var(--ink); }
+  .sound #script { display: block; }
+  .sound video { flex: 0 0 54px; background: #fff; }
+  #list { position: absolute; inset: 0; background: #fff; overflow-y: auto; }
+  .found #list { display: none; }
+  #list button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 18px 28px; border: 0; background: none; font: inherit;
+                 border-bottom: 1px solid var(--line); text-align: left; color: inherit; cursor: pointer; }
+  #list button:hover { background: #f7f7f5; }
+  #list small { font-size: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
   #map { cursor: pointer; }
   #hits { background: #fff; overflow-y: auto; overscroll-behavior: contain; }
   .hit { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 16px; width: 100%; text-align: left; font: inherit;
@@ -49,6 +64,8 @@
     #clear { padding: 12px 16px; }
     #view { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     .screen { height: min(56vw, 38dvh); }
+    #script { font-size: 17px; padding: 14px 16px 20vh; }
+    #list button { padding: 16px; }
     .hit { padding: 14px 16px; grid-template-columns: 104px minmax(0, 1fr); }
     .hit img { width: 104px; }
   }
@@ -60,7 +77,7 @@
 <main>
   <canvas></canvas>
   <div id="view">
-    <div class="left"><div class="screen"><video controls playsinline></video></div><div id="map"></div></div>
+    <div class="left"><div class="screen"><div id="script"></div><video controls playsinline></video></div><div id="map"></div></div>
     <div id="hits" aria-live="polite"></div>
   </div>
   <div id="tip"></div>
@@ -68,7 +85,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const main = $("main"), canvas = $("canvas"), pen = canvas.getContext("2d"), video = $("video");
-const input = $("input"), side = $("#hits"), map = $("#map"), tip = $("#tip");
+const input = $("input"), side = $("#hits"), map = $("#map"), tip = $("#tip"), script = $("#script");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let course = [], tiles = [], hits = [], current = null, moment = 0, moving = 0;
 
@@ -165,12 +182,36 @@ const frameAt = (r, time) => { let n = 0; while (n + 1 < r.times.length && r.tim
 
 function open(recording, time, play = true) {
   if (current !== recording) {
-    current = recording; video.src = "/media/" + encodeURIComponent(recording.name);
+    current = recording;
+    $(".screen").classList.toggle("sound", !recording.times.length);
+    if (!recording.times.length) read(recording);
+    video.src = "/media/" + encodeURIComponent(recording.name);
     if (recording.times.length) video.poster = file(recording, "frames/" + frameAt(recording, time) + ".jpg");
     else video.removeAttribute("poster");
   }
+  gone();
   video.currentTime = time;
   if (play) video.play().catch(() => {});
+}
+
+async function read(recording) {                                // nothing to look at, so show the words
+  script.replaceChildren();
+  const lines = await fetch("/lines/" + encodeURIComponent(recording.name)).then(r => r.json()).catch(() => []);
+  if (current !== recording) return;
+  script.replaceChildren(...lines.map(l => { const s = make("span", l.text + " "); s.dataset.start = l.start; s.dataset.end = l.end;
+    s.onclick = () => { video.currentTime = l.start; video.play().catch(() => {}); }; return s; }));
+  script.scrollTop = 0; follow();
+}
+
+function follow() {
+  if (!current || current.times.length) return;
+  const time = video.currentTime, old = script.querySelector(".now");
+  let line = null;
+  for (const s of script.children) { if (+s.dataset.start - .15 > time) break; line = s; }
+  if (line === old) return;
+  old?.classList.remove("now"); if (!line) return;
+  line.classList.add("now");
+  script.scrollTo({ top: line.offsetTop - script.clientHeight / 3, behavior: old && !calm.matches && Math.abs(old.offsetTop - line.offsetTop) < 400 ? "smooth" : "auto" });
 }
 
 function choose(i, play = true) {
@@ -203,19 +244,21 @@ async function ask(q) {
   hits.on = 0; side.scrollTop = 0;
   if (!hits.length) side.replaceChildren(make("p", "Nothing matches. Try other words.", "note"));
   else side.replaceChildren(...hits.map(card));
+  const weak = hits.length && hits[0].weak;
+  if (weak) side.prepend(make("p", "No close match. These are the nearest moments.", "note"));
   const first = !found();
-  if (hits.length) choose(0, !first);
+  if (hits.length) choose(0, !first && !weak);
   if (!first) return draw();
   layout();
   const base = main.getBoundingClientRect(), place = e => { const b = e.getBoundingClientRect(); return [b.left - base.left, b.top - base.top, b.width, b.height]; };
   flights = hits.filter(h => h.of.times.length).map((h, i) => {
     const tile = h.of.tiles[frameAt(h.of, h.start)];
-    let to = place(i ? side.children[hits.indexOf(h)].querySelector("img") : video);
+    let to = place(i ? side.querySelectorAll(".hit")[hits.indexOf(h)].querySelector("img") : video);
     if (!i) { const s = Math.min(to[2] / tile.tile[0], to[3] / tile.tile[1]), w = tile.tile[0] * s, k = tile.tile[1] * s;
       to = [to[0] + (to[2] - w) / 2, to[1] + (to[3] - k) / 2, w, k]; }
     return { tile, image: h.image, from: tile.wall, to };
   }).reverse();
-  move(1, () => { document.body.classList.add("found"); if (hits.length) video.play().catch(() => {}); });
+  move(1, () => { document.body.classList.add("found"); if (hits.length && !weak) video.play().catch(() => {}); });
 }
 
 function clear() {
@@ -228,7 +271,7 @@ addEventListener("keydown", e => {
   if (e.key === "Escape" && found()) clear();
   if (e.key === "/" && document.activeElement !== input) { e.preventDefault(); input.focus(); input.select(); }
   if ((e.key === "ArrowDown" || e.key === "ArrowUp") && found() && hits.length && document.activeElement === input) {
-    e.preventDefault(); const n = hits.on + (e.key === "ArrowDown" ? 1 : -1); if (hits[n]) { choose(n); side.children[n].scrollIntoView({ block: "nearest" }); } }
+    e.preventDefault(); const n = hits.on + (e.key === "ArrowDown" ? 1 : -1); if (hits[n]) { choose(n); side.querySelectorAll(".hit")[n].scrollIntoView({ block: "nearest" }); } }
 });
 
 // ---- Pointing at the wall or at a row
@@ -251,14 +294,28 @@ for (const area of [canvas, map]) {
   };
   area.onpointerleave = () => tip.style.visibility = "hidden";
   area.onclick = e => { const u = under(e); if (!u) return;
-    if (!found()) { hits = []; side.replaceChildren(make("p", "Ask a question to search all of these recordings.", "note")); move(1, () => document.body.classList.add("found")); }
+    if (!found()) start();
     tip.style.visibility = "hidden"; open(u.of, u.time); draw(); };
 }
 video.ontimeupdate = () => {
   if (found()) draw();
+  follow();
   side.querySelectorAll(".hit.on span").forEach(s =>
     s.classList.toggle("now", hits[hits.on].of === current && video.currentTime >= s.dataset.start - .15 && video.currentTime < s.dataset.end));
 };
+
+video.onseeked = video.ontimeupdate;
+video.onerror = () => { if (current) { current.gone = true; gone(); } };
+
+function gone() {
+  side.querySelector(".gone")?.remove();
+  if (current?.gone) side.prepend(make("p", "Can't play " + current.title + ". The file may have been moved, or the browser can't play its format.", "note gone"));
+}
+
+function start() {
+  hits = []; side.replaceChildren(make("p", "Ask a question to search " + (course.length > 1 ? "all of these recordings." : "this recording."), "note"));
+  move(1, () => document.body.classList.add("found"));
+}
 
 fetch("/course").then(r => r.json()).then(list => {
   course = list;
@@ -269,7 +326,13 @@ fetch("/course").then(r => r.json()).then(list => {
   }
   tiles = course.flatMap(r => r.tiles);
   input.placeholder = course.length === 1 ? "Ask about " + course[0].title : "Ask about these " + course.length + " recordings";
+  if (!tiles.length) {
+    const list = make("div"); list.id = "list";
+    list.append(...course.map(r => { const b = make("button", r.title); b.append(make("small", clock(r.duration))); b.onclick = () => { start(); open(r, 0); }; return b; }));
+    main.append(list);
+  }
   layout();
+  if (!tiles.length && course.length === 1) { start(); open(course[0], 0, false); }
   new ResizeObserver(layout).observe(main);
 });
 </script>

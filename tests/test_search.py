@@ -153,3 +153,11 @@ def test_no_speech_is_an_error(tmp_path):
 def test_empty_library_says_what_to_do(tmp_path):
     with pytest.raises(SystemExit, match="add"):
         library.load(tmp_path)
+
+
+def test_unrelated_questions_are_marked_weak():
+    e = FakeEmbedder()
+    one = [recording("a", [{"start": 0, "end": 10, "text": "row"}, {"start": 20, "end": 30, "text": "a pivot"}], e)]
+    assert not search("row", one, e)[0]["weak"]
+    assert search("sourdough bread", one, e)[0]["weak"]
+    assert not search("pivot", one, e)[0]["weak"]  # the word is there, whatever the model thinks
