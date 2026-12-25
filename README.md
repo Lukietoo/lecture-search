@@ -13,6 +13,8 @@ brew install ffmpeg uv
 uvx --python 3.13 --from git+https://github.com/Lukietoo/lecture-search lecture-search
 ```
 
+Run the second line again whenever you want to open it. Add `--refresh` after `uvx` to get the newest version.
+
 On anything else, install [ffmpeg](https://ffmpeg.org) and Python 3.10 or newer, download this repository, and run `pip install .` and then `lecture-search`. Windows is untested.
 
 It opens a page in your browser. Drop a recording on it. It shows the progress, and you can search it when it's done. If you stop partway, it continues from the last five-minute chunk the next time you start it.
@@ -29,6 +31,8 @@ You can also work from the terminal, which leaves the recording where it is:
 lecture-search add "Lecture 1.mp4"
 lecture-search ask "what is a linear combination"
 ```
+
+If you started it with `uvx`, put the rest of that line in front: `uvx --python 3.13 --from git+https://github.com/Lukietoo/lecture-search lecture-search add "Lecture 1.mp4"`.
 
 After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 
@@ -75,7 +79,7 @@ To repeat the scores, add the six lectures and run `python eval/run.py --set hel
 
 ## Tests
 
-GitHub runs these on Linux and macOS, plus one full run on a Mac with a short made-up talk.
+GitHub runs these on Linux and macOS. On a Mac it also adds a short made-up talk, then uses the page in the engines behind Safari and Firefox and at iPhone size ([tests/browser.py](tests/browser.py)).
 
 ```
 pip install -e ".[dev]"
