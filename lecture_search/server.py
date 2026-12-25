@@ -4,7 +4,7 @@ import mimetypes
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .passages import sentences
 from .search import search
@@ -23,21 +23,31 @@ def byte_range(header, size):
     return int(first), min(int(last), size - 1) if last else size - 1
 
 
-def make_server(recording, embedder, port=8000):
-    lines = sentences(recording["words"])
+def make_server(recordings, embedder, port=8000):
+    by_name = {r["name"]: r for r in recordings}
+    lines = {r["name"]: sentences(r["words"]) for r in recordings}
+    course = [{k: r[k] for k in ("name", "title", "duration", "times", "tile", "columns")} for r in recordings]
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             url = urlparse(self.path)
+            parts = [unquote(p) for p in url.path.strip("/").split("/")]
+            recording = by_name.get(parts[1]) if len(parts) > 1 else None
             if url.path == "/":
                 self.send(PAGE.read_bytes(), "text/html; charset=utf-8")
-            elif url.path == "/info":
-                self.json({"title": recording["title"], "lines": lines})
+            elif url.path == "/course":
+                self.json(course)
             elif url.path == "/search":
                 question = parse_qs(url.query).get("q", [""])[0]
-                self.json(search(question, recording["passages"], recording["vectors"], embedder))
-            elif url.path == "/media":
+                hits = search(question, recordings, embedder)
+                for h in hits:
+                    h["lines"] = [s for s in lines[h["recording"]] if h["start"] <= s["start"] and s["end"] <= h["end"]]
+                self.json(hits)
+            elif parts[0] == "media" and recording:
                 self.media(Path(recording["media"]))
+            elif parts[0] == "files" and recording and re.fullmatch(r"sheet\.jpg|frames/\d+\.jpg", "/".join(parts[2:])):
+                picture = recording["folder"] / "/".join(parts[2:])
+                self.send(picture.read_bytes(), "image/jpeg") if picture.is_file() else self.send_error(404)
             else:
                 self.send_error(404)
 
@@ -52,6 +62,8 @@ def make_server(recording, embedder, port=8000):
             self.wfile.write(body)
 
         def media(self, path):
+            if not path.is_file():
+                return self.send_error(404, "The recording was moved or deleted")
             size = path.stat().st_size
             wanted = byte_range(self.headers.get("Range"), size)
             first, last = wanted or (0, size - 1)

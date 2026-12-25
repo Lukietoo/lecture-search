@@ -50,18 +50,24 @@ class Embedder:
         return np.array(next(iter(self.model.embed([QUERY_PREFIX + text]))), dtype=np.float32)
 
 
-def search(question, passages, vectors, embedder, top=5):
-    """Best passages first. Passages that overlap a better one are dropped."""
-    if not tokens(question) or not passages:
+def search(question, recordings, embedder, top=5):
+    """Best passages first, across all recordings. Passages that overlap a better one are dropped."""
+    everything = [(r, p) for r in recordings for p in r["passages"]]
+    if not tokens(question) or not everything:
         return []
-    meaning = vectors @ embedder.query(question)
-    combined = combine(meaning, bm25(question, [p["text"] for p in passages]))
+    meaning = np.concatenate([r["vectors"] for r in recordings]) @ embedder.query(question)
+    combined = combine(meaning, bm25(question, [searchable(p) for _, p in everything]))
     results = []
     for i in np.argsort(-combined, kind="stable"):
-        p = passages[i]
-        if any(p["start"] < r["end"] and r["start"] < p["end"] for r in results):
+        r, p = everything[i]
+        if any(r["name"] == k["recording"] and p["start"] < k["end"] and k["start"] < p["end"] for k in results):
             continue
-        results.append({"start": p["start"], "end": p["end"], "text": p["text"], "score": float(combined[i])})
+        results.append({"recording": r["name"], "start": p["start"], "end": p["end"], "text": p["text"],
+                        "board": p.get("board", []), "score": float(combined[i])})
         if len(results) == top:
             break
     return results
+
+
+def searchable(passage):
+    return " ".join([passage["text"], *passage.get("board", [])])
