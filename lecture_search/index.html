@@ -276,12 +276,26 @@ function card(h, i) {
   return b;
 }
 
+// The question is kept in the address, so Back, reload and a bookmark all work. "/" means a video opened from the wall.
+const asked = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
+function remember(q) {
+  if (q !== asked()) try { history.pushState(null, "", q ? "#" + encodeURIComponent(q) : location.pathname + location.search); } catch {}
+}
+function recall() {
+  const q = asked();
+  if (q && q !== "/") { input.value = q; ask(q); } else if (!q && (found() || document.body.classList.contains("busy"))) clear();
+}
+addEventListener("popstate", recall);
+
+let latest = 0;
 async function ask(q) {
-  document.body.classList.add("busy");
+  const mine = ++latest;
+  remember(q); document.body.classList.add("busy");
   let answer;
   try {
     answer = await source.ask(q);
-  } catch { document.body.classList.add("found"); side.replaceChildren(make("p", "Search stopped. Is lecture-search still running in the terminal?", "note")); return; }
+    if (mine !== latest) return;                               // cleared, or asked something else, while waiting
+  } catch { if (mine !== latest) return; document.body.classList.add("found"); side.replaceChildren(make("p", "Search stopped. Is lecture-search still running in the terminal?", "note")); return; }
   hits = answer.map(h => { const of = course.find(r => r.name === h.recording), image = new Image();
     if (of.times.length) image.src = file(of, "frames/" + frameAt(of, h.start) + ".jpg");
     return { ...h, of, image }; });
@@ -306,6 +320,7 @@ async function ask(q) {
 }
 
 function clear() {
+  latest++; remember("");
   video.pause(); document.body.classList.remove("found", "busy"); input.value = ""; input.focus(); hits = []; move(0);
 }
 
@@ -338,7 +353,7 @@ for (const area of [canvas, map]) {
   };
   area.onpointerleave = () => tip.style.visibility = "hidden";
   area.onclick = e => { const u = under(e); if (!u) return;
-    if (!found()) start();
+    if (!found()) { start(); remember("/"); }
     tip.style.visibility = "hidden"; open(u.of, u.time); draw(); };
 }
 function spoken() {
@@ -382,7 +397,7 @@ function shelve(list) {
       const b = make("button", "Choose a recording"); b.type = "button"; b.className = "choose"; b.onclick = () => picker.click();
       list.append(make("p", "Drop a lecture, meeting or podcast here."), b); list.className = "empty";
     }
-    list.append(...course.map(r => { const b = make("button", r.title); b.append(make("small", clock(r.duration))); b.onclick = () => { start(); open(r, 0); }; return b; }));
+    list.append(...course.map(r => { const b = make("button", r.title); b.append(make("small", clock(r.duration))); b.onclick = () => { start(); remember("/"); open(r, 0); }; return b; }));
     main.append(list);
   }
   layout();
@@ -406,6 +421,7 @@ source.course().then(list => {
   if (!tiles.length && course.length === 1) { start(); open(course[0], 0, false); }
   new ResizeObserver(layout).observe(main);
   if (source.jobs) { document.body.classList.add("can-add"); watch(); }
+  if (course.length) recall();
 }).catch(() => { side.replaceChildren(make("p", "The recordings didn't load. Is lecture-search still running in the terminal?", "note")); document.body.classList.add("found"); });
 
 // ---- Adding a recording (not on an exported page)
