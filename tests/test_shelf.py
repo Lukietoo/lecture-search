@@ -98,6 +98,41 @@ def test_unfinished_uploads_continue_after_a_restart(serve, tmp_path):
     assert again.jobs == [] and len(again.recordings) == 1
 
 
+def ask_to_remove(base, name, header="1"):
+    r = urllib.request.Request(f"{base}/remove?name={name}", data=b"", headers={"X-Lecture-Search": header})
+    return json.load(urllib.request.urlopen(r))
+
+
+def test_removing_a_dropped_recording_deletes_our_copy(serve, tmp_path):
+    shelf, base = serve()
+    for name in ("one.mp3", "two.mp3"):
+        post(base, name, b"sound")
+    settle(shelf)
+    assert [r["name"] for r in ask_to_remove(base, "one")] == ["two"]
+    assert [p.name for p in (tmp_path / "_recordings").iterdir()] == ["two.mp3"] and not (tmp_path / "one").exists()
+    assert {h["recording"] for h in json.load(urllib.request.urlopen(base + "/search?q=dog"))} == {"two"}
+
+
+def test_removing_leaves_the_original_file(serve, tmp_path):
+    original = tmp_path.parent / "original.mp3"
+    original.write_bytes(b"sound")
+    fake_process(tmp_path, original, FakeEmbedder(), lambda *a: None)
+    _, base = serve()
+    assert ask_to_remove(base, "original") == []
+    assert original.exists() and not (tmp_path / "original").exists()
+
+
+def test_removing_needs_the_page_and_a_real_name(serve, tmp_path):
+    shelf, base = serve()
+    post(base, "one.mp3", b"sound")
+    settle(shelf)
+    for name, header, code in (("one", "", 403), ("..", "1", 404), ("two", "1", 404)):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            ask_to_remove(base, name, header)
+        assert e.value.code == code
+    assert len(shelf.recordings) == 1
+
+
 @pytest.mark.parametrize("headers", [{"X-Lecture-Search": ""}, {"Host": "evil.example"}])
 def test_other_websites_cannot_upload(serve, headers):
     _, base = serve()

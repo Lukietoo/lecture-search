@@ -74,13 +74,21 @@
   .hit.on p { grid-column: 1 / -1; color: var(--ink); -webkit-line-clamp: 14; font-size: 16px; margin-top: 8px; }
   .hit.on img { grid-row: auto; }
   .now { background: var(--mark); }
+  .shelf { display: flex; align-items: baseline; border-bottom: 1px solid var(--line); }
+  .shelf button { border: 0; background: none; font: inherit; color: inherit; padding: 14px 20px; text-align: left; cursor: pointer; }
+  .shelf button:first-child { flex: 1; min-width: 0; }
+  .shelf button:first-child:hover { background: #f7f7f5; }
+  .shelf button + button { font-size: 14px; color: var(--soft); text-decoration: underline; }
+  .shelf button + button + button { padding-left: 0; }
+  .shelf small { margin-left: 12px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .shelf.on { box-shadow: inset 5px 0 var(--mark); }
   .note { padding: 20px 24px; color: var(--soft); }
   #tip { position: absolute; background: #fff; padding: 4px 10px; font-size: 14px; pointer-events: none; white-space: nowrap;
          visibility: hidden; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   :focus-visible { outline: 3px solid var(--mark); outline-offset: -3px; }
   input:focus-visible { outline: 0; }
   @media (max-width: 760px) {
-    input { padding: 15px 16px; font-size: 18px; }
+    input[name=q] { padding: 15px 16px; font-size: 18px; }
     #clear, #add { padding: 12px 16px; }
     #add { white-space: nowrap; }
     #work div { padding: 10px 16px; }
@@ -217,6 +225,10 @@ const source = typeof site === "object" ? site : {              // an exported p
   file: (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path,
   media: r => "/media/" + encodeURIComponent(r.name),
   jobs: () => json("/jobs"),
+  remove: async r => {
+    const answer = await fetch("/remove?name=" + encodeURIComponent(r.name), { method: "POST", headers: { "X-Lecture-Search": "1" } });
+    if (!answer.ok) throw new Error(answer.status); return answer.json();
+  },
 };
 const file = source.file;
 const frameAt = (r, time) => { let n = 0; while (n + 1 < r.times.length && r.times[n + 1] <= time) n++; return n; };
@@ -233,7 +245,7 @@ function open(recording, time, play = true) {
       else video.removeAttribute("poster");
     }
   }
-  gone();
+  gone(); side.querySelectorAll(".shelf").forEach(e => e.classList.toggle("on", e.recording === recording));
   if (recording.youtube) video.box.style.backgroundImage = `url("${file(recording, "frames/" + frameAt(recording, time) + ".jpg")}")`;
   video.currentTime = time;
   if (play) video.play().catch(() => {});
@@ -373,8 +385,29 @@ function gone() {
 }
 
 function start() {
-  hits = []; side.replaceChildren(make("p", "Ask a question to search " + (course.length > 1 ? "all of these recordings." : "this recording."), "note"));
+  hits = []; contents();
   move(1, () => document.body.classList.add("found"));
+}
+
+function contents() {                                          // beside a video opened without a question
+  side.replaceChildren(make("p", "Ask a question to search " + (course.length > 1 ? "all of these recordings." : "this recording."), "note"), ...course.map(r => {
+    const row = make("div", "", "shelf"), b = make("button", r.title);
+    b.type = "button"; b.append(make("small", clock(r.duration))); b.onclick = () => { open(r, 0); draw(); };
+    row.recording = r; row.classList.toggle("on", r === current); row.append(b);
+    if (source.remove) {
+      const no = make("button", "Remove"); no.type = "button"; no.setAttribute("aria-label", "Remove " + r.title); row.append(no);
+      no.onclick = () => {
+        const yes = make("button", "Yes, remove"), keep = make("button", "Keep"); yes.type = keep.type = "button";
+        no.replaceWith(yes, keep); keep.focus(); keep.onclick = contents;
+        yes.onclick = async () => {
+          let list; try { list = await source.remove(r); } catch { yes.textContent = "Didn't work, try again"; return; }
+          if (current === r) { video.pause(); video.removeAttribute("src"); video.load(); current = null; }
+          clear(); shelve(list);
+        };
+      };
+    }
+    return row;
+  }));
 }
 
 // ---- The recordings. Called again whenever one is added.
