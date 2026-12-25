@@ -5,9 +5,13 @@ from collections import Counter
 
 import numpy as np
 
+from .wordtable import WordTable
+
 MODEL = "BAAI/bge-small-en-v1.5"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
-WEAK = 0.58  # real questions scored 0.59 or more on lectures and a meeting, most unrelated ones less
+WEAK = 0.58    # below this, nothing is close in meaning
+UNSURE = 0.65  # between the two, the word table decides. Set on 72 real and 72 unrelated questions
+WORDS_WEAK = 0.48
 STOP = set("a an and are as at be by do does for from how i in is it of on or that the this to "
            "was we what when where which who why will with you your did can he she they explain".split())
 
@@ -43,12 +47,17 @@ class Embedder:
     def __init__(self):
         from fastembed import TextEmbedding
         self.model = TextEmbedding(MODEL)
+        self.table = WordTable()
 
     def documents(self, texts):
         return np.array(list(self.model.embed(texts)), dtype=np.float32)
 
     def query(self, text):
         return np.array(next(iter(self.model.embed([QUERY_PREFIX + text]))), dtype=np.float32)
+
+    def words_match(self, question, texts):
+        """How close the nearest text is by word meanings alone."""
+        return float((self.table.documents(texts) @ self.table.documents([question])[0]).max())
 
 
 def search(question, recordings, embedder, top=5):
@@ -63,7 +72,10 @@ def search(question, recordings, embedder, top=5):
     texts = [searchable(p) for _, p in everything]
     combined = combine(meaning, bm25(question, texts))
     words = set(tokens(question))
-    weak = bool(meaning.max() < WEAK) and not any(len(words & set(tokens(t))) > len(words) / 2 for t in texts)
+    closest = meaning.max()
+    weak = bool(closest < UNSURE) and not any(len(words & set(tokens(t))) > len(words) / 2 for t in texts)
+    if weak and closest >= WEAK:
+        weak = embedder.words_match(question, [p["text"] for _, p in everything]) < WORDS_WEAK
     results = []
     for i in np.argsort(-combined, kind="stable"):
         r, p = everything[i]

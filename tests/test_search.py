@@ -26,6 +26,9 @@ class FakeEmbedder:
     def query(self, text):
         return self.documents([text])[0]
 
+    def words_match(self, question, texts):
+        return 0.0
+
 
 def recording(name, parts, embedder):
     return {"name": name, "passages": parts, "vectors": embedder.documents([p["text"] for p in parts])}
@@ -162,3 +165,18 @@ def test_unrelated_questions_are_marked_weak():
     assert not search("row", one, e)[0]["weak"]
     assert search("sourdough bread", one, e)[0]["weak"]
     assert not search("pivot", one, e)[0]["weak"]  # the word is there, whatever the model thinks
+
+
+def test_the_word_table_settles_borderline_matches():
+    class Borderline(FakeEmbedder):
+        def __init__(self, words):
+            self.words = words
+
+        def query(self, text):
+            return np.array([.6, 0, 0], np.float32)
+
+        def words_match(self, question, texts):
+            return self.words
+    one = [recording("a", [{"start": 0, "end": 10, "text": "row"}], FakeEmbedder())]
+    assert search("sourdough bread", one, Borderline(.3))[0]["weak"]
+    assert not search("sourdough bread", one, Borderline(.6))[0]["weak"]
