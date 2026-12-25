@@ -37,8 +37,8 @@ jobs:
       - run: pip install .
       - name: Make a short talk with two slides
         run: |
-          say -o a.aiff "Today we plan the garden. Tomatoes need at least six hours of sun, so they go by the south wall. Water them in the morning, close to the soil, and never on the leaves. Pull the weeds every week, and add some compost in the spring before anything goes into the ground."
-          say -o b.aiff "Now the budget. The wood for the raised beds costs two hundred dollars. We can save money if we borrow a saw from the neighbors instead of renting one. Seeds are cheap, about three dollars a packet, and we already own the shovels and the watering can."
+          say -r 130 -o a.aiff "Today we plan the garden. Tomatoes need at least six hours of sun, so they go by the south wall. Water them in the morning, close to the soil, and never on the leaves. Pull the weeds every week, and add some compost in the spring before anything goes into the ground. Lettuce and spinach are different. They like it cool, so plant them in the shade of the fence, in early March. Carrots want loose, sandy soil, and they take about ten weeks. Do not plant them where the ground is full of stones, or they will grow crooked."
+          say -r 130 -o b.aiff "Now the budget. The wood for the raised beds costs two hundred dollars. We can save money if we borrow a saw from the neighbors instead of renting one. Seeds are cheap, about three dollars a packet, and we already own the shovels and the watering can."
           python - <<'PY'
           import cv2, numpy as np
           for name, text in [("a", "Tomatoes"), ("b", "Budget")]:
@@ -54,5 +54,5 @@ jobs:
       - run: time lecture-search add talk.mp4
       - run: |
           lecture-search ask "how much does the wood cost" | tee answer.txt
-          sed -n 2p answer.txt | grep -i "budget\|wood"
+          sed -n 2p answer.txt | grep -iE "budget|wood"
           python -c "import json,glob; t=str(json.load(open(glob.glob('library/*/frames.json')[0]))['readings']); print(t); assert 'Budget' in t"
