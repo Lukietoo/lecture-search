@@ -1,0 +1,30 @@
+name: try
+on:
+  push:
+    branches: [claude/try-mac-reader]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install .
+      - run: |
+          sysctl hw.memsize hw.ncpu machdep.cpu.brand_string
+          python -u - <<'PY'
+          import time
+          from lecture_search import reader, tutor
+          t = time.time(); folder = reader.find(download=True); print("download", round(time.time() - t))
+          r = reader.Reader(folder)
+          texts = ["Tomatoes need at least six hours of sun, so they go by the south wall. " * 5, "Water them in the morning, close to the soil, and never on the leaves. " * 5,
+                   "The wood for the raised beds costs two hundred dollars. " * 6, "Carrots want loose, sandy soil, and they take about ten weeks. " * 5,
+                   "Lettuce and spinach like it cool, so plant them in the shade. " * 5, "We already own the shovels and the watering can. " * 6]
+          for q in ("when should I water", "where do carrots grow best", "how much is the wood"):
+              t = time.time(); print(q, r.choose(q, texts).round(2), round(time.time() - t, 1), "s", flush=True)
+          t = time.time(); print(r.write(tutor.ASK.format(text=" ".join(x[:140] for x in texts)), 160), round(time.time() - t, 1), "s")
+          PY
