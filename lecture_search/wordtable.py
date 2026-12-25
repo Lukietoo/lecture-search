@@ -13,7 +13,8 @@ WORDS = "minishlab/potion-base-8M"
 class WordTable:
     """Meaning as the average of word piece vectors. site.js does the same for the question."""
 
-    def __init__(self, folder=None):
+    def __init__(self, folder=None, size=None):
+        """`size` keeps only the first numbers of each vector. They are sorted by how much they matter."""
         from tokenizers import Tokenizer
         if folder is None:
             from huggingface_hub import snapshot_download
@@ -29,7 +30,7 @@ class WordTable:
         self.tokenizer.no_truncation()
         self.tokenizer.no_padding()
         self.unknown = self.tokenizer.token_to_id("[UNK]")
-        vectors = tensor(Path(folder) / "model.safetensors", "embeddings").astype(np.float32)
+        vectors = tensor(Path(folder) / "model.safetensors", "embeddings").astype(np.float32)[:, :size]
         self.scale = np.abs(vectors).max() / 127
         self.table = np.round(vectors / self.scale).astype(np.int8)
 

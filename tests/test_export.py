@@ -74,3 +74,9 @@ def test_the_browser_scores_like_python(tmp_path, words, recordings, question):
         assert hits == []
     else:
         assert [h["score"] for h in hits] == pytest.approx(sorted(want, reverse=True), abs=1e-5)
+
+
+def test_a_smaller_table_keeps_the_start_of_each_vector(words, tmp_path):
+    small = WordTable(tmp_path / "model", size=4)
+    vectors = tensor(tmp_path / "model/model.safetensors", "embeddings")[:, :4]
+    assert np.allclose(small.table * small.scale, vectors, atol=small.scale)

@@ -1,7 +1,7 @@
 """Write a copy of the page that needs no server: search runs in the browser, on any static host.
 
 The full search model is too big to send to a visitor, so this uses a table with one vector per
-word piece (minishlab/potion-base-8M, MIT license, 8 MB here). See the README for what that costs.
+word piece (minishlab/potion-base-8M, MIT license, 4 MB here). See the README for what that costs.
 """
 import json
 import re
@@ -12,8 +12,9 @@ import numpy as np
 
 from .passages import sentences
 
+SIZE = 128             # half of each vector. All 256 numbers scored the same on eval/questions.json
 KEYWORD_WEIGHT = 0.5   # set on the tuning half of eval/questions.json
-WEAK = 0.48            # real questions scored 0.54 or more, unrelated ones 0.42 or less
+WEAK = 0.48            # real questions scored 0.55 or more, most unrelated ones 0.44 or less
 HERE = Path(__file__).parent
 
 
