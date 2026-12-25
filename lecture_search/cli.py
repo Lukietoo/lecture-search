@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import library
 from .search import Embedder, search
+from .shelf import look, process
 
 
 def clock(seconds):
@@ -12,13 +13,12 @@ def clock(seconds):
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
 
 
-def look(folder, media):
-    """Save pictures from the video and read the text in them."""
-    from .frames import Reader, frame_size, save
-    video = frame_size(media)
-    if video:
-        print("\nReading the slides or board")
-    save(media, folder, Reader() if video else None, lambda at: print(f"\r{clock(at)}", end="", flush=True))
+def report(step, at, total, seen=[""]):
+    """Show progress on one line per step."""
+    if step != seen[0]:
+        print(f"\n{step}")
+        seen[0] = step
+    print(f"\r{clock(at)} of {clock(total)}", end="", flush=True)
 
 
 def main(argv=None):
@@ -48,15 +48,7 @@ def main(argv=None):
     if args.command == "add":
         if not args.media.is_file():
             raise SystemExit(f"No such file: {args.media}")
-        from .transcribe import transcribe
-        partial = library.folder_for(args.library, args.media) / "partial.json"
-        words = transcribe(args.media, args.model,
-                           lambda at, total: print(f"\r{clock(at)} of {clock(total)}", end="", flush=True),
-                           partial)
-        folder = library.add(args.library, args.media, words)
-        partial.unlink(missing_ok=True)
-        look(folder, args.media)
-        library.index(folder, Embedder())
+        folder = process(args.library, args.media, Embedder(), args.model, report)
         print(f"\nAdded {folder.name}")
         return
     if args.command == "reindex":
@@ -64,11 +56,14 @@ def main(argv=None):
         for transcript in sorted(Path(args.library).glob("*/transcript.json")):
             media = Path(json.loads(transcript.read_text())["media"])
             if media.is_file() and not (transcript.parent / "frames.json").exists():
-                look(transcript.parent, media)
+                look(transcript.parent, media, report)
             library.index(transcript.parent, embedder)
             print(f"Indexed {transcript.parent.name}")
         return
-    recordings = library.load(args.library, args.name)
+    if args.command == "open" and not args.name and not library.names(args.library):
+        recordings = []
+    else:
+        recordings = library.load(args.library, args.name)
     if args.command == "export":
         from .export import WordTable, export
         if not all("=" in pair for pair in args.youtube):
@@ -86,7 +81,8 @@ def main(argv=None):
             print(f"{titles[r['recording']]}, {clock(r['start'])}\n    {r['text'][:160]}")
         return
     from .server import make_server
-    server = make_server(recordings, Embedder(), args.port)
+    from .shelf import Shelf
+    server = make_server(Shelf(recordings, Embedder(), args.library), args.port)
     print(f"Open http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     try:
         server.serve_forever()

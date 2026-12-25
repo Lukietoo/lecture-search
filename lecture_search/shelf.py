@@ -1,0 +1,107 @@
+"""The recordings being served, and a queue that adds new ones in the background."""
+import json
+import queue
+import shutil
+import threading
+from pathlib import Path
+
+from . import library
+from .passages import sentences
+
+UPLOADS = "_recordings"  # inside the library; a recording's own folder never starts with "_"
+
+
+def process(root, media, embedder, model="small.en", report=lambda step, at, total: None):
+    """Transcribe a recording, read its pictures and make it searchable. Returns its folder."""
+    from .transcribe import transcribe
+    partial = library.folder_for(root, media) / "partial.json"
+    words = transcribe(media, model, lambda at, total: report("Transcribing", at, total), partial)
+    folder = library.add(root, media, words)
+    partial.unlink(missing_ok=True)
+    look(folder, media, report)
+    library.index(folder, embedder)
+    return folder
+
+
+def look(folder, media, report):
+    """Save pictures from the video and read the text in them."""
+    from .frames import Reader, frame_size, save
+    total = json.loads((folder / "transcript.json").read_text()).get("duration") or 0
+    reader = Reader() if frame_size(media) else None
+    save(media, folder, reader, lambda at: report("Reading the slides or board", at, total))
+
+
+def plain(error):
+    """One line for the page. The terminal version names files and ffmpeg's own errors."""
+    text = str(error).strip() or type(error).__name__
+    return "No sound could be read from this file" if text.startswith("Could not read audio") else text.splitlines()[0][:200]
+
+
+class Shelf:
+    def __init__(self, recordings, embedder, root=None, process=process):
+        self.embedder, self.root, self.process = embedder, root and Path(root), process
+        self.recordings, self.jobs, self.lock = list(recordings), [], threading.Lock()
+        self.lines = {r["name"]: sentences(r["words"]) for r in recordings}
+        self.waiting = queue.Queue()
+        if self.root:
+            self.uploads = self.root / UPLOADS
+            threading.Thread(target=self.work, daemon=True).start()
+            self.pick_up()
+
+    def pick_up(self):
+        """Continue with recordings that were uploaded but not finished before the last stop."""
+        if not self.uploads.is_dir():
+            return
+        for path in sorted(self.uploads.iterdir()):
+            if path.suffix == ".part":
+                path.unlink()  # an upload that was cut off
+            elif not (library.folder_for(self.root, path) / "vectors.npy").exists():
+                self.start(path)
+
+    def find(self, name):
+        return next((r for r in self.recordings if r["name"] == name), None)
+
+    def course(self):
+        return [{k: r[k] for k in ("name", "title", "duration", "times", "tile", "columns")} for r in self.recordings]
+
+    def place(self, name):
+        """A free path for an upload. It never replaces another recording, even one with a similar name."""
+        name = Path(name.replace("\\", "/")).name.strip().lstrip(".") or "recording"
+        self.uploads.mkdir(parents=True, exist_ok=True)
+        stem, suffix, n = Path(name).stem[:120], Path(name).suffix[:10], 1
+        with self.lock:
+            while True:
+                path = self.uploads / f"{stem}{f' {n}' if n > 1 else ''}{suffix}"
+                draft = path.with_name(path.name + ".part")
+                folder = library.folder_for(self.root, path)
+                taken = {library.folder_for(self.root, p.with_suffix("") if p.suffix == ".part" else p) for p in self.uploads.iterdir()}
+                if not folder.exists() and folder not in taken:
+                    draft.touch()
+                    return path, draft
+                n += 1
+
+    def start(self, path):
+        job = {"id": len(self.jobs), "title": path.stem, "step": "Waiting", "at": 0, "total": 0, "done": False, "error": ""}
+        self.jobs.append(job)
+        self.waiting.put((job, path))
+        return job
+
+    def work(self):
+        while True:
+            job, path = self.waiting.get()
+
+            def report(step, at, total):
+                job.update(step=step, at=at, total=total)
+            try:
+                report("Starting", 0, 0)
+                folder = self.process(self.root, path, self.embedder, report=report)
+                added = library.load_one(folder)
+                self.lines[added["name"]] = sentences(added["words"])
+                self.recordings = sorted([*self.recordings, added], key=lambda r: library.natural(r["name"]))
+                job["done"] = True
+            except (Exception, SystemExit) as e:
+                job["error"] = plain(e)
+                folder = library.folder_for(self.root, path)
+                if not (folder / "transcript.json").exists():  # this upload can't be used, so drop our copy of it
+                    shutil.rmtree(folder, ignore_errors=True)
+                    path.unlink(missing_ok=True)

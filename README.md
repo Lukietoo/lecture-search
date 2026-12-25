@@ -10,13 +10,19 @@ You need Python 3.10 or newer and [ffmpeg](https://ffmpeg.org).
 
 ```
 pip install .
-lecture-search add "Lecture 1.mp4"
 lecture-search open
 ```
 
-Then go to http://127.0.0.1:8000. To search from the terminal, use `lecture-search ask "what is a linear combination"`.
+Then go to http://127.0.0.1:8000 and drop a recording on the page. It shows the progress, and you can search it when it's done. If you stop partway, it continues from the last five-minute chunk the next time you run `open`.
 
-If you stop a transcription, run the same `add` command again and it continues from the last five-minute chunk.
+Everything stays in a `library` folder where you ran the command, including a copy of each recording you drop in.
+
+You can also work from the terminal, which leaves the recording where it is:
+
+```
+lecture-search add "Lecture 1.mp4"
+lecture-search ask "what is a linear combination"
+```
 
 After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 

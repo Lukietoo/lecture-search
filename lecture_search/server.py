@@ -2,11 +2,11 @@
 import json
 import mimetypes
 import re
+import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .passages import sentences
 from .search import search
 
 PAGE = Path(__file__).with_name("index.html")
@@ -23,28 +23,36 @@ def byte_range(header, size):
     return int(first), min(int(last), size - 1) if last else size - 1
 
 
-def make_server(recordings, embedder, port=8000):
-    by_name = {r["name"]: r for r in recordings}
-    lines = {r["name"]: sentences(r["words"]) for r in recordings}
-    course = [{k: r[k] for k in ("name", "title", "duration", "times", "tile", "columns")} for r in recordings]
-
+def make_server(shelf, port=8000):
     class Handler(BaseHTTPRequestHandler):
+        def allowed(self):
+            """Only this page, on this computer. Other websites could otherwise reach the server through the browser."""
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host in ("127.0.0.1", "localhost"):
+                return True
+            self.send_error(403)
+            return False
+
         def do_GET(self):
+            if not self.allowed():
+                return
             url = urlparse(self.path)
             parts = [unquote(p) for p in url.path.strip("/").split("/")]
-            recording = by_name.get(parts[1]) if len(parts) > 1 else None
+            recording = shelf.find(parts[1]) if len(parts) > 1 else None
             if url.path == "/":
                 self.send(PAGE.read_bytes(), "text/html; charset=utf-8")
             elif url.path == "/course":
-                self.json(course)
+                self.json(shelf.course())
+            elif url.path == "/jobs":
+                self.json(shelf.jobs)
             elif url.path == "/search":
                 question = parse_qs(url.query).get("q", [""])[0]
-                hits = search(question, recordings, embedder)
+                hits = search(question, shelf.recordings, shelf.embedder)
                 for h in hits:
-                    h["lines"] = [s for s in lines[h["recording"]] if h["start"] <= s["start"] and s["end"] <= h["end"]]
+                    h["lines"] = [s for s in shelf.lines[h["recording"]] if h["start"] <= s["start"] and s["end"] <= h["end"]]
                 self.json(hits)
             elif parts[0] == "lines" and recording:
-                self.json(lines[recording["name"]])
+                self.json(shelf.lines[recording["name"]])
             elif parts[0] == "media" and recording:
                 self.media(Path(recording["media"]))
             elif parts[0] == "files" and recording and re.fullmatch(r"sheet\.jpg|frames/\d+\.jpg", "/".join(parts[2:])):
@@ -52,6 +60,33 @@ def make_server(recordings, embedder, port=8000):
                 self.send(picture.read_bytes(), "image/jpeg") if picture.is_file() else self.send_error(404)
             else:
                 self.send_error(404)
+
+        def do_POST(self):
+            """Save an upload and queue it. The header can't be sent by another website without asking first."""
+            url = urlparse(self.path)
+            self.close_connection = True
+            if not self.allowed():
+                return
+            if url.path != "/upload" or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
+                return self.send_error(403)
+            left = self.headers.get("Content-Length", "")
+            if not left.isdigit() or int(left) == 0:
+                return self.send_error(400, "The file is empty")
+            left = int(left)
+            path, draft = shelf.place(parse_qs(url.query).get("name", [""])[0])
+            try:
+                if shutil.disk_usage(draft.parent).free < left * 1.1:
+                    return self.send_error(507, "Not enough disk space")
+                with draft.open("wb") as f:
+                    while left and (chunk := self.rfile.read(min(1 << 20, left))):
+                        f.write(chunk)
+                        left -= len(chunk)
+                if left:
+                    return
+                draft.replace(path)
+                self.json(shelf.start(path))
+            finally:
+                draft.unlink(missing_ok=True)
 
         def json(self, data):
             self.send(json.dumps(data).encode(), "application/json")
