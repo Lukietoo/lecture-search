@@ -16,6 +16,8 @@ lecture-search open
 
 Then go to http://127.0.0.1:8000. To search from the terminal, use `lecture-search ask "what is a linear combination"`.
 
+If you stop a transcription, run the same `add` command again and it continues from the last five-minute chunk.
+
 If you have added more than one recording, choose one with `--in`, for example `lecture-search open --in lecture-1`.
 
 ## How well it works so far
@@ -36,7 +38,6 @@ So searching by meaning barely helps yet, and 16 questions about one lecture is 
 - It only searches speech. What is written on the board or slides is ignored.
 - It can land on a mention instead of the explanation. "What is the row picture" goes to the outline at 1:21, not to the explanation at 4:24.
 - It searches one recording at a time.
-- Transcription starts over if you stop it.
 - English only by default. Other languages need `--model small`, and the search model is still English.
 
 ## Tests
