@@ -73,6 +73,7 @@
     #clear { padding: 12px 16px; }
     #try { padding: 12px 16px; }
     footer { padding: 8px 16px; font-size: 12px; }
+    .found footer { display: none; }
     #view { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     .screen { height: min(56vw, 38dvh); }
     #script { font-size: 17px; padding: 14px 16px 20vh; }
@@ -120,7 +121,7 @@ function wall(width, height) {
   tiles.forEach((t, i) => t.wall = [i % columns * w, Math.floor(i / columns) * h, w, h]);
 }
 
-const rowHeight = () => Math.max(5, Math.min(26, 170 / course.length));
+const rowHeight = () => { const [most, all] = innerWidth <= 760 ? [16, 84] : [26, 170]; return Math.max(5, Math.min(most, all / course.length)); };
 
 function rows() {
   const box = map.getBoundingClientRect(), base = main.getBoundingClientRect(), h = rowHeight();
@@ -326,7 +327,7 @@ function spoken() {
   if (found()) draw();
   follow();
   side.querySelectorAll(".hit.on span").forEach(s =>
-    s.classList.toggle("now", hits[hits.on].of === current && video.currentTime >= s.dataset.start - .15 && video.currentTime < s.dataset.end));
+    s.classList.toggle("now", hits[hits.on]?.of === current && video.currentTime >= s.dataset.start - .15 && video.currentTime < s.dataset.end));
 }
 function wire() {
   video.ontimeupdate = video.onseeked = spoken;
