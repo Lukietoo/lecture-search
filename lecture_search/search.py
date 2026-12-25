@@ -54,7 +54,7 @@ class Embedder:
 def search(question, recordings, embedder, top=5):
     """Best passages first, across all recordings. Passages that overlap a better one are dropped.
 
-    Results are marked weak when nothing is close in meaning and no passage has all the words.
+    Results are marked weak when nothing is close in meaning and no passage has most of the words.
     """
     everything = [(r, p) for r in recordings for p in r["passages"]]
     if not tokens(question) or not everything:
@@ -63,7 +63,7 @@ def search(question, recordings, embedder, top=5):
     texts = [searchable(p) for _, p in everything]
     combined = combine(meaning, bm25(question, texts))
     words = set(tokens(question))
-    weak = bool(meaning.max() < WEAK) and not any(words <= set(tokens(t)) for t in texts)
+    weak = bool(meaning.max() < WEAK) and not any(len(words & set(tokens(t))) > len(words) / 2 for t in texts)
     results = []
     for i in np.argsort(-combined, kind="stable"):
         r, p = everything[i]
