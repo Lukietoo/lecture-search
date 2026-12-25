@@ -47,12 +47,15 @@ To repeat the scores, add the six lectures and run `python eval/run.py --set hel
 ## What doesn't work well
 
 - Handwriting is often misread, and formulas are mostly missed.
+- It has not been scored on lectures with slides, only on these six with a blackboard.
 - The first result is wrong about a third of the time, so look at the top three.
 - It warns you when nothing matches well, but some unrelated questions get past that check.
 - Speakers in a meeting are not told apart.
 - English only by default. Other languages need `--model small`, and the search model is still English.
 
 ## Tests
+
+GitHub runs these on Linux and macOS, plus one full run on a Mac with a short made-up talk.
 
 ```
 pip install -e ".[dev]"
