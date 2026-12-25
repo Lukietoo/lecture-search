@@ -158,6 +158,7 @@ function rows() {
 }
 
 function layout() {
+  still = null;
   const scale = Math.min(devicePixelRatio || 1, 2), box = main.getBoundingClientRect();
   canvas.width = box.width * scale; canvas.height = box.height * scale;
   pen.setTransform(scale, 0, 0, scale, 0, 0);
@@ -165,17 +166,29 @@ function layout() {
   wall(box.width, box.height); rows(); draw();
 }
 
-function picture(t, [x, y, w, h], source = t.of.sheet) {
-  if (!source || !source.complete || !source.naturalWidth) return;
-  let [sw, sh] = t.tile, sx = t.index % t.of.columns * sw, sy = Math.floor(t.index / t.of.columns) * sh;
-  if (source !== t.of.sheet) { sx = sy = 0; sw = source.naturalWidth; sh = source.naturalHeight; }
+function pack(r) {                                             // copy the pictures in use to a canvas: drawing from a big jpg is slow
+  if (!r.sheet.complete || !r.sheet.naturalWidth || !r.tiles.length) return;
+  const [w, h] = r.tile, c = make("canvas"), to = c.getContext("2d");
+  c.width = Math.min(r.tiles.length, 20) * w; c.height = Math.ceil(r.tiles.length / 20) * h;
+  r.tiles.forEach((t, n) => {
+    t.place = [n % 20 * w, Math.floor(n / 20) * h];
+    to.drawImage(r.sheet, t.index % r.columns * w, Math.floor(t.index / r.columns) * h, w, h, ...t.place, w, h);
+  });
+  r.packed = c; still = null;
+}
+
+function picture(t, [x, y, w, h], source) {
+  if (!source && !t.place) return;
+  let [sw, sh] = t.tile, [sx, sy] = t.place || [0, 0];
+  if (!source) source = t.of.packed;
+  else { sx = sy = 0; sw = source.naturalWidth; sh = source.naturalHeight; }
   const want = w / h, have = sw / sh;                       // crop, never squash
   if (want < have) { const c = sh * want; sx += (sw - c) / 2; sw = c; } else { const c = sw / want; sy += (sh - c) / 2; sh = c; }
   pen.drawImage(source, sx, sy, sw, sh, x, y, w, h);
 }
 
-function draw() {
-  const box = main.getBoundingClientRect(), p = moment;
+let still = null;                                             // the rows once they stop moving, so playing a video doesn't redraw every frame
+function frames(p, box) {
   pen.fillStyle = "#151614"; pen.fillRect(0, 0, box.width, box.height);
   if (p > 0) for (const r of course) if (!r.times.length) { pen.globalAlpha = p; pen.fillStyle = "#33352f"; pen.fillRect(...r.row); }
   for (const t of tiles) {
@@ -185,6 +198,18 @@ function draw() {
     picture(t, at);
   }
   pen.globalAlpha = 1;
+}
+
+function draw() {
+  const box = main.getBoundingClientRect(), p = moment;
+  if (p === 1 && still?.of === current) pen.drawImage(still.image, 0, 0, box.width, box.height);
+  else {
+    frames(p, box);
+    if (p === 1 && canvas.width && canvas.height) {
+      const image = make("canvas"); image.width = canvas.width; image.height = canvas.height;
+      image.getContext("2d").drawImage(canvas, 0, 0); still = { of: current, image };
+    }
+  }
   if (p > .6) {
     pen.globalAlpha = (p - .6) / .4;
     hits.forEach((h, i) => {
@@ -198,7 +223,7 @@ function draw() {
   }
   for (const f of flights) {                                 // the answers fly out of the wall to their places
     const q = ease(p), at = f.from.map((a, k) => a + (f.to[k] - a) * q);
-    picture(f.tile, at, f.image.complete && f.image.naturalWidth ? f.image : f.tile.of.sheet);
+    picture(f.tile, at, f.image.complete && f.image.naturalWidth ? f.image : null);
     if (q < 1) { pen.strokeStyle = "#ffd84d"; pen.lineWidth = 3; pen.strokeRect(...at); }
   }
 }
@@ -322,7 +347,7 @@ async function ask(q) {
   layout();
   const base = main.getBoundingClientRect(), place = e => { const b = e.getBoundingClientRect(); return [b.left - base.left, b.top - base.top, b.width, b.height]; };
   flights = hits.filter(h => h.of.times.length).map((h, i) => {
-    const tile = h.of.tiles[frameAt(h.of, h.start)];
+    const tile = h.of.tiles.findLast(t => t.time <= h.start) || h.of.tiles[0];
     let to = place(i ? side.querySelectorAll(".hit")[hits.indexOf(h)].querySelector("img") : video.box || video);
     if (!i) { const s = Math.min(to[2] / tile.tile[0], to[3] / tile.tile[1]), w = tile.tile[0] * s, k = tile.tile[1] * s;
       to = [to[0] + (to[2] - w) / 2, to[1] + (to[3] - k) / 2, w, k]; }
@@ -416,11 +441,16 @@ function shelve(list) {
   course = list.map(r => {
     const old = course.find(o => o.name === r.name);
     if (old) return old;
-    r.sheet = new Image(); r.sheet.onload = draw;
+    r.sheet = new Image(); r.sheet.onload = () => { pack(r); draw(); };
     if (r.times.length) r.sheet.src = file(r, "sheet.jpg");
-    r.tiles = r.times.map((time, index) => ({ of: r, time, index, tile: r.tile, until: r.times[index + 1] ?? r.duration, delay: Math.random() }));
     return r;
   });
+  const step = Math.max(1, course.reduce((n, r) => n + r.times.length, 0) / 1500);   // more pictures than this are too small to see
+  for (const r of course) {
+    const keep = r.times.map((_, i) => i).filter(i => !i || Math.floor(i / step) !== Math.floor((i - 1) / step));
+    r.tiles = keep.map((index, n) => ({ of: r, time: r.times[index], index, tile: r.tile, until: r.times[keep[n + 1]] ?? r.duration, delay: Math.random() }));
+    pack(r);
+  }
   tiles = course.flatMap(r => r.tiles);
   input.placeholder = !course.length ? "Add a recording to search it" : course.length === 1 ? "Ask about " + course[0].title : "Ask about these " + course.length + " recordings";
   $("#list")?.remove();

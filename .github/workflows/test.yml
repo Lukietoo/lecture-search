@@ -21,8 +21,15 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
-      - run: ffmpeg -version || brew install ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-        shell: bash
+      - if: runner.os == 'macOS'
+        run: ffmpeg -version || brew install ffmpeg
+      - if: runner.os == 'Linux'  # the package mirror sometimes hangs, so give up on it early and try again
+        run: |
+          ffmpeg -version && exit
+          for i in 1 2 3; do
+            sudo timeout 90 apt-get update && sudo timeout 180 apt-get install -y ffmpeg && exit
+          done
+          exit 1
       - run: pytest -q
 
   # The whole thing on a Mac: speak, record, transcribe, read the slide, search.
