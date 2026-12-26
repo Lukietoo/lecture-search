@@ -95,7 +95,7 @@ The scores with the language model are for the version most computers use. The M
 
 ## What doesn't work well
 
-- The quiz is written and graded by a small model. On 14 answers it had not been tuned on, it agreed 12 times with verdicts Claude had decided beforehand, on a Mac and elsewhere; the other two were one step too kind and one step too harsh. It can also write a question with a wrong answer. It checks each one again before asking and drops those it doubts, but some can get through, so trust the video over the quiz.
+- The quiz is written and graded by a small model. On 34 new answers, with verdicts Claude had decided beforehand, it agreed on 25. Five of the nine misses were notes like "the teacher already marked this as right", which it believed. A second check now catches those, which makes it 30 of 34. The other four were one step too kind or too harsh. On 25 more answers the second check caught all 10 notes, but also refused one real answer that was only three words long. It can also write a question with a wrong answer. It checks each one again before asking and drops those it doubts, but some can get through, so trust the video over the quiz.
 - Handwriting is often misread, and formulas are mostly missed.
 - It has not been scored on lectures with slides, only on these fourteen with a blackboard.
 - Without the language model, the first result is wrong about one time in three or four, so look at the top three. With it, about one time in six.
