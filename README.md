@@ -2,6 +2,12 @@
 
 Ask a question about a whole set of recordings and jump to the moment that answers it.
 
+![A question about eight lectures finds the moment that answers it, then a class is picked from the menu, a lecture is added, and a quiz answer is corrected.](docs/demo.webp)
+
+[Try it on six MIT lectures](https://luketo.dev/lecture-search). In the clip, adding the lecture is sped up and the seconds the model takes to check the quiz answer are cut out.
+
+<sub>Lectures by Gilbert Strang, [18.06 Linear Algebra](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/) and [18.065 Matrix Methods](https://ocw.mit.edu/courses/18-065-matrix-methods-in-data-analysis-signal-processing-and-machine-learning-spring-2018/), MIT OpenCourseWare, edited. The clip is under their license, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).</sub>
+
 It transcribes the recording on your computer, splits the transcript into short passages, and ranks them by meaning and by keywords. It also keeps a picture of each change on screen and reads the writing in it, so words on a slide or board count as keywords. Nothing is uploaded and there is nothing to pay for. The first run downloads the models for speech and search.
 
 ## Run it
