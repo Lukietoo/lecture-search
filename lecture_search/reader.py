@@ -1,17 +1,28 @@
 """An optional language model that reads the best passages and picks the one that answers.
 
-It is a 4 GB download and takes some seconds per question, so search works without it.
-It runs on ctranslate2, which speech to text already needs.
+It is a download of some gigabytes and takes some seconds per question, so search works without it.
+It runs on ctranslate2, which speech to text already needs. That took over a minute per question on a small Mac,
+so Macs with Apple silicon run the same model with MLX instead.
 """
-import threading
+import platform
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
-MODEL = "jncraton/Qwen3-4B-Instruct-2507-ct2-int8"  # Qwen3 4B by Alibaba, Apache 2.0, converted to 8-bit ctranslate2
-REVISION = "ab26c167dd687295980bbfc9f6b696f455b794c4"
-FILES = ["config.json", "model.bin", "tokenizer.json", "vocabulary.json"]
-SIZE = 4_043_000_000
+MAC = sys.platform == "darwin" and platform.machine() == "arm64"
+# Qwen3 4B by Alibaba, Apache 2.0. For Macs it is converted to 4-bit MLX, for the rest to 8-bit ctranslate2.
+if MAC:
+    MODEL = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+    REVISION = "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
+    FILES = ["*.json", "*.jinja", "model.safetensors", "merges.txt"]
+    SIZE, MEMORY = 2_279_000_000, 3_000_000_000
+else:
+    MODEL = "jncraton/Qwen3-4B-Instruct-2507-ct2-int8"
+    REVISION = "ab26c167dd687295980bbfc9f6b696f455b794c4"
+    FILES = ["config.json", "model.bin", "tokenizer.json", "vocabulary.json"]
+    SIZE, MEMORY = 4_043_000_000, 5_000_000_000
 WEIGHT = 0.05  # how much the model's choice adds to the search score. Set on the tuning half of eval/questions.json
 CHOICES = 6
 
@@ -47,53 +58,83 @@ def on_disk():
     return total
 
 
-class Reader:
+class OnProcessor:
+    """ctranslate2, on the computer's main processor. About 5 GB of memory."""
     def __init__(self, folder):
-        self.folder, self.model, self.lock = Path(folder), None, threading.Lock()
-
-    def load(self):
-        """The first question pays for this: some seconds, and about 5 GB of memory."""
-        if self.model is None:
-            import ctranslate2
-            from tokenizers import Tokenizer
-            self.tokenizer = Tokenizer.from_file(str(self.folder / "tokenizer.json"))
-            self.model = ctranslate2.Generator(str(self.folder), device="cpu", compute_type="int8")
+        import ctranslate2
+        from tokenizers import Tokenizer
+        self.tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+        self.model = ctranslate2.Generator(str(folder), device="cpu", compute_type="int8")
 
     def tokens(self, text):
-        chat = f"<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
-        return self.tokenizer.encode(chat, add_special_tokens=False).tokens
+        return self.tokenizer.encode(text, add_special_tokens=False).tokens
+
+    def scores(self, prompts, words):
+        """For each prompt, how strongly the model wants to answer with each of the words."""
+        ids = [self.tokenizer.token_to_id(x) for x in words]
+        answers = self.model.generate_batch([self.tokens(p) for p in prompts], max_length=1, sampling_topk=1,
+                                            include_prompt_in_result=False, return_logits_vocab=True)
+        return [np.array(a.logits[0]).reshape(-1)[ids] for a in answers]
+
+    def write(self, prompt, length):
+        answer = self.model.generate_batch([self.tokens(prompt)], max_length=length, sampling_topk=1,
+                                           include_prompt_in_result=False, end_token="<|im_end|>")[0]
+        return self.tokenizer.decode(answer.sequences_ids[0])
+
+
+class OnMac:
+    """MLX, on the graphics chip of an Apple silicon Mac. About 3 GB of memory."""
+    def __init__(self, folder):
+        import mlx.core as mx
+        from mlx_lm import generate, load
+        self.mx, self.generate = mx, generate
+        mx.set_cache_limit(256 * 1024 * 1024)  # otherwise it holds on to gigabytes between questions
+        self.model, self.tokenizer = load(str(folder))
+
+    def tokens(self, text):
+        return self.tokenizer.encode(text, add_special_tokens=False)
+
+    def scores(self, prompts, words):
+        ids = [self.tokenizer.convert_tokens_to_ids(x) for x in words]
+        return [np.array(self.model(self.mx.array([self.tokens(p)]))[0, -1].astype(self.mx.float32))[ids] for p in prompts]
+
+    def write(self, prompt, length):
+        return self.generate(self.model, self.tokenizer, prompt=self.tokens(prompt), max_tokens=length)
+
+
+class Reader:
+    def __init__(self, folder):
+        self.folder, self.model = Path(folder), None
+        self.thread = ThreadPoolExecutor(1)  # MLX only works on the thread that loaded the model, and one question at a time is enough
+
+    def run(self, method, *args):
+        """The first question also pays for loading the model."""
+        def work():
+            if self.model is None:
+                self.model = (OnMac if MAC else OnProcessor)(self.folder)
+            return getattr(self.model, method)(*args)
+        return self.thread.submit(work).result()
+
+    @staticmethod
+    def chat(text):
+        return f"<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
 
     def choose(self, question, texts):
         """How likely each text is the one that answers, adding up to 1."""
-        with self.lock:
-            self.load()
-            letters = [chr(65 + i) for i in range(len(texts))]
-            ids = [self.tokenizer.token_to_id(x) for x in letters]
-            orders = [list(range(len(texts))), list(range(len(texts)))[::-1]]  # it leans toward the first ones, so ask both ways
-            prompts = [self.tokens(PICK.format(question=question, excerpts="\n".join(
-                f"{x}. {texts[i]}" for x, i in zip(letters, order)))) for order in orders]
-            answers = self.model.generate_batch(prompts, max_length=1, sampling_topk=1, include_prompt_in_result=False,
-                                                return_logits_vocab=True)
+        letters = [chr(65 + i) for i in range(len(texts))]
+        orders = [list(range(len(texts))), list(range(len(texts)))[::-1]]  # it leans toward the first ones, so ask both ways
+        prompts = [self.chat(PICK.format(question=question, excerpts="\n".join(
+            f"{x}. {texts[i]}" for x, i in zip(letters, order)))) for order in orders]
         total = np.zeros(len(texts))
-        for order, answer in zip(orders, answers):
-            logits = np.array(answer.logits[0]).reshape(-1)[ids]
-            chance = np.exp(logits - logits.max())
+        for order, scores in zip(orders, self.run("scores", prompts, letters)):
+            chance = np.exp(scores - scores.max())
             total[order] += chance / chance.sum() / len(orders)
         return total
 
     def agree(self, prompt):
         """How likely the model is to pick A over B."""
-        with self.lock:
-            self.load()
-            ids = [self.tokenizer.token_to_id(x) for x in "AB"]
-            answer = self.model.generate_batch([self.tokens(prompt)], max_length=1, sampling_topk=1,
-                                               include_prompt_in_result=False, return_logits_vocab=True)[0]
-        a, b = np.array(answer.logits[0]).reshape(-1)[ids]
+        a, b = self.run("scores", [self.chat(prompt)], "AB")[0]
         return float(1 / (1 + np.exp(b - a)))
 
     def write(self, prompt, length=200):
-        with self.lock:
-            self.load()
-            answer = self.model.generate_batch([self.tokens(prompt)], max_length=length, sampling_topk=1,
-                                               include_prompt_in_result=False, end_token="<|im_end|>")[0]
-            return self.tokenizer.decode(answer.sequences_ids[0]).strip()
+        return self.run("write", self.chat(prompt), length).strip()

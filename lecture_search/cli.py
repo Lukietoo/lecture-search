@@ -53,7 +53,7 @@ def main(argv=None):
     add.add_argument("media", type=Path)
     add.add_argument("--model", default="small.en", help="Whisper model (default: small.en)")
     add.add_argument("--course", help="put it in this course, for example \"Math 54\"")
-    commands.add_parser("reader", help="download a 4 GB language model that gets the first result right more often")
+    commands.add_parser("reader", help=f"download a {reader.SIZE / 1e9:.0f} GB language model that gets the first result right more often")
     commands.add_parser("reindex", help="rebuild search after an update, without transcribing again")
     ask = commands.add_parser("ask", help="search from the terminal")
     ask.add_argument("question")

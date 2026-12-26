@@ -58,6 +58,7 @@ jobs:
           done
           printf "file a.mp4\nfile b.mp4\n" > parts.txt
           ffmpeg -v error -y -f concat -safe 0 -i parts.txt -c copy talk.mp4
+      - run: python -c "from lecture_search import reader; assert reader.MAC; from mlx_lm import generate, load"
       - run: time lecture-search --library library add talk.mp4
       - run: |
           lecture-search ask "how much does the wood cost" | tee answer.txt

@@ -397,7 +397,7 @@ const dress = answer => answer.map(h => { const of = course.find(r => r.name ===
   if (of.times.length) image.src = file(of, "frames/" + frameAt(of, h.start) + ".jpg");
   return { ...h, of, image }; });
 
-let latest = 0, reader = false, touched = false;               // touched: another result was opened, so leave the list alone
+let latest = 0, reader = false, sizes = null, touched = false;               // touched: another result was opened, so leave the list alone
 
 async function refine(q, mine) {                               // a language model reads the best passages and may pick a better first one
   if (!reader) { if (source.getReader) side.append(offer()); return; }
@@ -410,8 +410,10 @@ async function refine(q, mine) {                               // a language mod
   if (same) { side.querySelector(".hit").classList.add("on"); gone(); draw(); } else { side.scrollTop = 0; choose(0, !video.paused); }
 }
 
+const gigabytes = n => `${+(n / 1e9).toFixed(1)} GB`;
+
 function offer(why = "The first result is right more often with a language model that reads the passages. ") {
-  const row = make("p", why + "It downloads once (4 GB), runs on this computer, and needs about 5 GB of free memory. ", "note");
+  const row = make("p", why + `It downloads once${sizes ? ` (${gigabytes(sizes.size)})` : ""}, runs on this computer, and needs about ${sizes ? gigabytes(sizes.memory) : "5 GB"} of free memory. `, "note");
   const b = make("button", "Download it"); b.type = "button"; row.append(b);
   b.onclick = async () => { try { reader = (await source.getReader()).ready; row.remove(); watch(); } catch { b.textContent = "Didn't work, try again"; } };
   return row;
@@ -691,7 +693,7 @@ source.course().then(list => {
   if (!tiles.length && course.length === 1) { start(); open(course[0], 0, false); }
   new ResizeObserver(layout).observe(main);
   if (source.jobs) { document.body.classList.add("can-add"); watch(); }
-  if (source.reader) source.reader().then(r => reader = r.ready).catch(() => {});
+  if (source.reader) source.reader().then(r => { reader = r.ready; sizes = r; }).catch(() => {});
   if (course.length) recall();
 }).catch(() => { side.replaceChildren(make("p", "The recordings didn't load. Is lecture-search still running in the terminal?", "note")); document.body.classList.add("found"); });
 

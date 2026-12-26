@@ -40,7 +40,7 @@ If you started it with `uvx`, put the rest of that line in front: `uvx --python 
 
 After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 
-For better first results, take the download offered under the results, or run `lecture-search reader`. It is a language model, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0), that reads the best six passages and has a say in which comes first. It is 4 GB, runs on your computer and needs about 5 GB of free memory. You still see results at once, and the order can change after some seconds (about 6 on a 4-core machine with no GPU).
+For better first results, take the download offered under the results, or run `lecture-search reader`. It is a language model, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0), that reads the best six passages and has a say in which comes first. It runs on your computer. On a Mac with Apple silicon it is a 2.3 GB download and needs about 3 GB of free memory, elsewhere 4 GB and about 5 GB. You still see results at once, and the order can change after some seconds: about 6 on GitHub's small virtual M1 Mac, and also about 6 on a 4-core machine with no GPU. The first question takes longer, because the model has to load.
 
 **Quiz me** uses the same model to check that you understood. It asks about one part of a lecture, you type an answer, and it says what was missing and opens the video where that part is explained. What you missed comes back after ten minutes, and what you knew after 1, 3, 7, 16 and then 35 days. It can ask about one lecture or a whole course.
 
@@ -86,6 +86,8 @@ Things that were tried and did not clearly help: five cross-encoder rerankers (t
 A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine with no GPU, and another 2 to 3 minutes to read the board. On GitHub's 3-core virtual M1 Mac, the whole thing took 12 minutes. A search takes under a second.
 
 To repeat the scores, add the ten lectures and run `python eval/run.py --course` with `--set held-out` and `--set fresh`. For the last 40, use `--set final`, and add `--reader` for the language model.
+
+The scores with the language model are for the version most computers use. The Mac version is squeezed to 4 bits instead of 8. On GitHub's Macs it got the same number of first results right on both sets, 35 of 40 and 57 of 70, and 39 of 40 and 66 of 70 in the top three.
 
 ## What doesn't work well
 
