@@ -12,12 +12,13 @@ from pathlib import Path
 import numpy as np
 
 MAC = sys.platform == "darwin" and platform.machine() == "arm64" and sys.version_info >= (3, 11)  # MLX needs 3.11
-# Qwen3 4B by Alibaba, Apache 2.0. For Macs it is converted to 4-bit MLX, for the rest to 8-bit ctranslate2.
+# Qwen3 4B by Alibaba, Apache 2.0. For Macs it is converted to 6-bit MLX, for the rest to 8-bit ctranslate2.
+# A 4-bit one chose passages as well but graded quiz answers worse.
 if MAC:
-    MODEL = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
-    REVISION = "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
+    MODEL = "mlx-community/Qwen3-4B-Instruct-2507-6bit"
+    REVISION = "783506c0297bb0e37d9f53ba10e4f821a4c0c76a"
     FILES = ["*.json", "*.jinja", "model.safetensors", "merges.txt"]
-    SIZE, MEMORY = 2_279_000_000, 3_000_000_000
+    SIZE, MEMORY = 3_285_000_000, 4_000_000_000
 else:
     MODEL = "jncraton/Qwen3-4B-Instruct-2507-ct2-int8"
     REVISION = "ab26c167dd687295980bbfc9f6b696f455b794c4"
@@ -83,7 +84,7 @@ class OnProcessor:
 
 
 class OnMac:
-    """MLX, on the graphics chip of an Apple silicon Mac. About 3 GB of memory."""
+    """MLX, on the graphics chip of an Apple silicon Mac. About 4 GB of memory."""
     def __init__(self, folder):
         import mlx.core as mx
         from mlx_lm import generate, load
