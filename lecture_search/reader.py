@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-MAC = sys.platform == "darwin" and platform.machine() == "arm64"
+MAC = sys.platform == "darwin" and platform.machine() == "arm64" and sys.version_info >= (3, 11)  # MLX needs 3.11
 # Qwen3 4B by Alibaba, Apache 2.0. For Macs it is converted to 4-bit MLX, for the rest to 8-bit ctranslate2.
 if MAC:
     MODEL = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
