@@ -116,17 +116,27 @@ class Tutor:
         """The next question as (key, question), or None when there is nothing left to ask today."""
         for key in self.due():
             return key, self.saved[key]["question"]
-        fresh = [p for p in self.parts if not self.saved.get(self.key(p), {}).get("tries") and not self.saved.get(self.key(p), {}).get("skip")]
-        for part in spread(fresh, self.parts):
-            key = self.key(part)
-            if key not in self.saved:
-                question, answer = fields(reader.write(ASK.format(text=part["text"]), 160), "Question", "Answer")
-                usable = question and answer and reader.agree(VERIFY.format(text=part["text"], question=question, answer=answer)) >= SURE
-                self.saved[key] = {"question": question, "answer": answer, "streak": 0, "tries": 0, "due": 0} if usable else {"skip": True}
-                self.save()
-            if self.saved[key].get("question"):
-                return key, self.saved[key]["question"]
-        return None
+        while not self.ready():
+            if not self.write_one(reader):
+                return None
+        key = self.ready()[0]
+        return key, self.saved[key]["question"]
+
+    def ready(self):
+        """Questions written but not asked yet."""
+        return [k for k, s in self.saved.items() if s.get("question") and not s["tries"]]
+
+    def write_one(self, reader):
+        """Try to write a question about one more part. False when every part has been tried."""
+        left = [p for p in spread(self.parts) if self.key(p) not in self.saved]
+        if not left:
+            return False
+        part = left[0]
+        question, answer = fields(reader.write(ASK.format(text=part["text"]), 160), "Question", "Answer")
+        usable = question and answer and reader.agree(VERIFY.format(text=part["text"], question=question, answer=answer)) >= SURE
+        self.saved[self.key(part)] = {"question": question, "answer": answer, "streak": 0, "tries": 0, "due": 0} if usable else {"skip": True}
+        self.save()
+        return True
 
     def check(self, reader, key, given):
         """Judge an answer, plan when to ask again, and say where the lecture explains it."""
@@ -146,8 +156,6 @@ class Tutor:
         return {"verdict": verdict, "feedback": feedback, "answer": item["answer"], "start": part["start"], "end": part["end"]}
 
 
-def spread(fresh, everything):
-    """Take the parts not asked yet from all over the lecture, and not the opening first."""
-    order = sorted(range(len(everything)), key=lambda i: (i * 0.618034 + 0.99) % 1)
-    left = {p["start"] for p in fresh}
-    return [everything[i] for i in order if everything[i]["start"] in left]
+def spread(everything):
+    """The parts from all over the lecture instead of start to end, with the opening last."""
+    return [p for _, p in sorted(enumerate(everything), key=lambda pair: (pair[0] * 0.618034 + 0.99) % 1)]

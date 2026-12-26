@@ -130,8 +130,17 @@ class Shelf:
             for r in order:
                 question = self.tutor(r).next(self.reader)
                 if question:
+                    threading.Thread(target=self.write_ahead, args=[next((o for o in order if o is not r), r)], daemon=True).start()
                     return {"recording": r["name"], "key": question[0], "question": question[1], "progress": self.tutor(r).progress()}
         return {"question": None}
+
+    def write_ahead(self, recording):
+        """Have a question ready while this one is being answered. Half of them are thrown away, so it can take a few tries."""
+        tutor = self.tutor(recording)
+        for _ in range(6):
+            with self.asking:  # let go in between, so checking an answer waits for one try at most
+                if len(tutor.ready()) >= 2 or not recording["folder"].exists() or not tutor.write_one(self.reader):
+                    return
 
     def answer(self, name, key, given):
         recording = self.find(name)
