@@ -197,3 +197,24 @@ def test_an_unfinished_upload_stays_in_its_course(serve, tmp_path):
     again, _ = serve()
     settle(again)
     assert [r["course"] for r in again.recordings] == ["Math 54"]
+
+
+def test_the_quiz_asks_and_checks_over_the_web(serve, tmp_path):
+    from test_tutor import FakeReader
+    shelf, base = serve()
+    shelf.reader = None
+    post(base, "talk.mp3&course=Dogs", b"sound")
+    settle(shelf)
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(base + "/quiz")
+    assert e.value.code == 409
+    shelf.reader = FakeReader()
+    asked = json.load(urllib.request.urlopen(base + "/quiz?course=Dogs"))
+    path = f"{base}/answer?name={asked['recording']}&key={asked['key']}"
+    answer = urllib.request.Request(path, data="a dog".encode(), headers={"X-Lecture-Search": "1"})
+    assert json.load(urllib.request.urlopen(answer))["verdict"] == "right"
+    assert json.load(urllib.request.urlopen(base + "/quiz?course=Dogs"))["question"] is None
+    assert json.load(urllib.request.urlopen(base + "/quiz?course=Cats"))["question"] is None
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(urllib.request.Request(f"{base}/answer?name=talk&key=999", data=b"x", headers={"X-Lecture-Search": "1"}))
+    assert e.value.code == 404

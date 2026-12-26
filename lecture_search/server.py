@@ -48,6 +48,11 @@ def make_server(shelf, port=8000):
                 self.json(shelf.jobs)
             elif url.path == "/reader":
                 self.json({"ready": bool(shelf.reader)})
+            elif url.path == "/quiz":
+                asked = parse_qs(url.query)
+                if not shelf.reader:
+                    return self.send_error(409, "The language model isn't here yet")
+                self.json(shelf.quiz(asked.get("course", [""])[0], asked.get("name", [""])[0]))
             elif url.path == "/search":
                 asked = parse_qs(url.query)
                 chosen = library.in_course(shelf.recordings, asked.get("course", [""])[0])
@@ -66,18 +71,25 @@ def make_server(shelf, port=8000):
                 self.send_error(404)
 
         def do_POST(self):
-            """Save an upload and queue it, move or remove a recording, or get the model. The header can't be sent by another website without asking first."""
+            """Save an upload and queue it, move or remove a recording, get the model, or check an answer. The header can't be sent by another website without asking first."""
             url = urlparse(self.path)
             self.close_connection = True
             if not self.allowed():
                 return
-            if url.path not in ("/upload", "/move", "/remove", "/reader") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
+            if url.path not in ("/upload", "/move", "/remove", "/reader", "/answer") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
                 return self.send_error(403)
             if url.path == "/reader":
                 shelf.get_reader()
                 return self.json({"ready": bool(shelf.reader)})
             asked = parse_qs(url.query)
             name, course = asked.get("name", [""])[0], asked.get("course", [""])[0]
+            if url.path == "/answer":
+                key, size = asked.get("key", [""])[0], self.headers.get("Content-Length", "")
+                recording = shelf.find(name)
+                if not shelf.reader or not recording or not shelf.tutor(recording).saved.get(key, {}).get("question"):
+                    return self.send_error(404)
+                given = self.rfile.read(min(int(size), 20_000) if size.isdigit() else 0).decode("utf-8", "replace")
+                return self.json(shelf.answer(name, key, given))
             if url.path in ("/move", "/remove"):
                 if not shelf.find(name):
                     return self.send_error(404)

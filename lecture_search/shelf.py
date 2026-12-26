@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import library, reader
 from .passages import sentences
+from .tutor import Tutor
 
 UPLOADS = "_recordings"  # inside the library; a recording's own folder never starts with "_"
 
@@ -43,6 +44,7 @@ class Shelf:
     def __init__(self, recordings, embedder, root=None, process=process):
         self.embedder, self.root, self.process = embedder, root and Path(root), process
         self.recordings, self.jobs, self.lock = list(recordings), [], threading.Lock()
+        self.tutors, self.asking = {}, threading.Lock()
         self.lines = {r["name"]: sentences(r["words"]) for r in recordings}
         self.waiting = queue.Queue()
         have = reader.find()
@@ -116,6 +118,37 @@ class Shelf:
         self.waiting.put((job, path))
         return job
 
+    def tutor(self, recording):
+        with self.lock:
+            return self.tutors.setdefault(recording["name"], Tutor(recording))
+
+    def quiz(self, course="", name=""):
+        """The next question from one recording, or from a whole course: what is due first, then the least asked recording."""
+        chosen = [r for r in library.in_course(self.recordings, course) if not name or r["name"] == name]
+        with self.asking:  # two questions at once would write the same file
+            order = sorted(chosen, key=lambda r: (-len(self.tutor(r).due()), self.tutor(r).progress()["asked"] / len(self.tutor(r).parts)))
+            for r in order:
+                question = self.tutor(r).next(self.reader)
+                if question:
+                    threading.Thread(target=self.write_ahead, args=[next((o for o in order if o is not r), r)], daemon=True).start()
+                    return {"recording": r["name"], "key": question[0], "question": question[1], "progress": self.tutor(r).progress()}
+        return {"question": None}
+
+    def write_ahead(self, recording):
+        """Have a question ready while this one is being answered. Half of them are thrown away, so it can take a few tries."""
+        tutor = self.tutor(recording)
+        for _ in range(6):
+            with self.asking:  # let go in between, so checking an answer waits for one try at most
+                if len(tutor.ready()) >= 2 or not recording["folder"].exists() or not tutor.write_one(self.reader):
+                    return
+
+    def answer(self, name, key, given):
+        recording = self.find(name)
+        with self.asking:
+            tutor = self.tutor(recording)
+            result = tutor.check(self.reader, key, given)
+        return {**result, "progress": tutor.progress()}
+
     def move(self, name, course):
         """Put a recording in a course. A course is only a name its recordings share, so a new name makes a new one."""
         recording = self.find(name)
@@ -125,6 +158,7 @@ class Shelf:
         """Forget a recording and delete what was made from it. A file added from the terminal stays where it is."""
         recording = self.find(name)
         self.recordings = [r for r in self.recordings if r is not recording]
+        self.tutors.pop(name, None)
         media = Path(recording["media"])
         if media.parent == self.uploads.resolve():
             media.unlink(missing_ok=True)  # our copy; first, so a stop here can't bring the recording back
