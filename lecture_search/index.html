@@ -25,6 +25,7 @@
   .drop main::after { content: "Drop to add"; position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--mark); font-size: 32px; }
   #list.empty { display: grid; place-content: center; justify-items: center; gap: 20px; font-size: 24px; padding: 24px; text-align: center; }
   #list.empty button { width: auto; border: 0; background: var(--ink); color: #fff; font-size: 17px; padding: 12px 22px; }
+  #list.empty button.page { background: none; color: var(--ink); text-decoration: underline; padding: 0; }
   footer { padding: 8px 28px; font-size: 13px; color: var(--soft); background: #fff; }
   footer a { color: inherit; }
   footer:empty { display: none; }
@@ -110,6 +111,15 @@
   #quiz { display: none; border: 0; background: none; font: inherit; color: var(--ink); padding: 12px 0 12px 12px; cursor: pointer; white-space: nowrap; }
   .can-add.has-some #quiz { display: block; }
   .found #quiz, .busy #quiz { display: none !important; }
+  #ways { position: absolute; right: 16px; top: 0; z-index: 4; background: #fff; border: 1px solid var(--ink); border-top: 0; display: grid; }
+  #ways[hidden] { display: none; }
+  #ways button { border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 12px 20px; cursor: pointer; }
+  #ways button:hover, #ways button:focus-visible { background: var(--mark); outline: 0; }
+  .quiz input[type=url] { width: 100%; font: inherit; color: inherit; padding: 12px; border: 1px solid var(--soft); border-radius: 0; }
+  .quiz label { display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+  .quiz label:has(:disabled) { color: var(--soft); cursor: default; }
+  .quiz input[type=checkbox] { accent-color: var(--ink); width: 17px; height: 17px; flex: none; align-self: center; }
+  .quiz .links { display: block; }
   #tip { position: absolute; background: #fff; padding: 4px 10px; font-size: 14px; pointer-events: none; white-space: nowrap;
          visibility: hidden; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   :focus-visible { outline: 3px solid var(--mark); outline-offset: -3px; }
@@ -154,6 +164,7 @@
     <div id="hits" aria-live="polite"></div>
   </div>
   <div id="try"></div>
+  <div id="ways" hidden><button type="button">From this computer</button><button type="button">From a web page</button></div>
   <div id="tip"></div>
 </main>
 <div id="work" aria-live="polite"></div>
@@ -302,6 +313,8 @@ const source = typeof site === "object" ? site : {              // an exported p
   reader: () => json("/reader"),
   quiz: (course, name) => json("/quiz?course=" + encodeURIComponent(course) + "&name=" + encodeURIComponent(name)),
   answer: (name, key, text) => send("/answer?name=" + encodeURIComponent(name) + "&key=" + key, text),
+  links: url => send("/links", url),
+  fetch: (list, course) => send("/fetch?course=" + encodeURIComponent(course), JSON.stringify(list)),
   getReader: () => send("/reader"),
   lines: r => json("/lines/" + encodeURIComponent(r.name)),
   file: (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path,
@@ -648,7 +661,8 @@ function shelve(list) {
     const list = make("div"); list.id = "list";
     if (!course.length) {
       const b = make("button", "Choose a recording"); b.type = "button"; b.className = "choose"; b.onclick = () => picker.click();
-      list.append(make("p", chosen ? "Drop the recordings for " + chosen + " here." : "Drop a lecture, meeting or podcast here."), b); list.className = "empty";
+      const page = make("button", "Add from a web page"); page.type = "button"; page.className = "page"; page.onclick = () => { remember("/"); fromPage(); };
+      list.append(make("p", chosen ? "Drop the recordings for " + chosen + " here." : "Drop a lecture, meeting or podcast here."), b, page); list.className = "empty";
     }
     list.append(...course.map(r => { const b = make("button", r.title); b.append(make("small", clock(r.duration))); b.onclick = () => { start(); remember("/"); open(r, 0); }; return b; }));
     main.append(list);
@@ -686,7 +700,50 @@ source.course().then(list => {
 const picker = $("#picker"), work = $("#work"), uploads = [], dismissed = new Set();
 let watching = 0, finished = 0;
 
-$("#add").onclick = () => picker.click();
+const ways = $("#ways"), [local, distant] = ways.children;
+$("#add").onclick = () => { ways.hidden = !ways.hidden; if (!ways.hidden) local.focus(); };
+local.onclick = () => { ways.hidden = true; picker.click(); };
+distant.onclick = () => { ways.hidden = true; remember("/"); fromPage(); };
+ways.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); ways.hidden = true; $("#add").focus(); } };
+ways.onfocusout = e => { if (!ways.contains(e.relatedTarget) && e.relatedTarget !== $("#add")) ways.hidden = true; };
+
+const pages = () => { try { return JSON.parse(localStorage.getItem("pages")) || {}; } catch { return {}; } };
+
+function fromPage() {                                          // list the recordings a course website links to, and add the ticked ones
+  const mine = ++latest;
+  hits = []; video.pause(); document.body.classList.add("found", "asking"); moment = 1; flights = []; draw();
+  const box = make("input"), look = make("button", "Find recordings", "main"), row = make("div"), out = make("div", "", "links"), all = make("div", "", "quiz");
+  box.type = "url"; box.placeholder = "Address of a class website or podcast feed"; box.setAttribute("aria-label", box.placeholder); box.value = pages()[chosen] || "";
+  look.type = "button"; row.append(look);
+  all.append(make("h2", "Add recordings from a web page" + (chosen ? " to " + chosen : "")), box, row, out); side.replaceChildren(all); side.scrollTop = 0; box.focus();
+  const find = async () => {
+    const url = box.value.trim(); if (!url) return box.focus();
+    look.disabled = true; look.textContent = "Looking\u2026"; out.replaceChildren();
+    const answer = await source.links(url).catch(() => ({ error: "Is lecture-search still running in the terminal?" }));
+    if (mine !== latest) return;
+    look.disabled = false; look.textContent = "Find recordings";
+    if (answer.error) return out.append(make("p", answer.error + "."));
+    const tube = answer.youtube ? "The page has " + answer.youtube + " YouTube link" + (answer.youtube > 1 ? "s" : "") + ". YouTube doesn't allow downloading, so those can't be added." : "";
+    if (!answer.recordings.length) return out.append(make("p", tube || "No links to sound or video files on this page. A player that only shows the video inside the page can't be read."));
+    try { localStorage.setItem("pages", JSON.stringify({ ...pages(), [chosen]: url })); } catch {}
+    const ticks = answer.recordings.map(r => {
+      const line = make("label"), tick = make("input"); tick.type = "checkbox"; tick.checked = tick.disabled = r.have; tick.of = r;
+      line.append(tick, make("span", r.title + (r.have ? " (already added)" : ""))); out.append(line); return tick;
+    });
+    if (tube) out.append(make("p", tube, "said"));
+    const go = make("button", "", "main"), every = make("button", "Tick all"), last = make("div"), picked = () => ticks.filter(t => t.checked && !t.disabled);
+    const count = () => { const n = picked().length; go.disabled = !n; go.textContent = n ? "Add " + n : "Add"; };
+    go.type = every.type = "button"; last.style.marginTop = "18px"; last.append(go, every); out.append(last); count(); out.onchange = count;
+    every.onclick = () => { for (const t of ticks) if (!t.disabled) t.checked = true; count(); };
+    go.onclick = async () => {
+      go.disabled = true;
+      try { await source.fetch(picked().map(t => t.of), chosen); } catch { go.textContent = "Didn't work, try again"; go.disabled = false; return; }
+      clear(); watch();
+    };
+  };
+  look.onclick = find;
+  box.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); find(); } if (e.key === "Escape") clear(); };
+}
 picker.onchange = () => { add(picker.files); picker.value = ""; };
 
 let over = 0;

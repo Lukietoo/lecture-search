@@ -1,11 +1,12 @@
 """The recordings being served, and a queue that adds new ones in the background."""
 import json
 import queue
+import re
 import shutil
 import threading
 from pathlib import Path
 
-from . import library, reader
+from . import library, reader, webpage
 from .passages import sentences
 from .tutor import Tutor
 
@@ -60,7 +61,10 @@ class Shelf:
             return
         for path in sorted(self.uploads.iterdir()):
             if path.suffix == ".part":
-                path.unlink()  # an upload that was cut off
+                path.unlink()  # an upload or download that was cut off
+                folder = library.folder_for(self.root, path.with_suffix(""))
+                if (folder / "source.txt").exists() and not (folder / "transcript.json").exists():
+                    shutil.rmtree(folder)
             elif not (library.folder_for(self.root, path) / "vectors.npy").exists():
                 self.start(path)
 
@@ -111,11 +115,27 @@ class Shelf:
                     return path, draft
                 n += 1
 
-    def start(self, path):
+    def links(self, url):
+        """The recordings a web page links to, and which of them are here already."""
+        found, youtube = webpage.recordings(url)
+        have = {p.read_text(encoding="utf-8") for p in self.root.glob("*/source.txt")}
+        return {"recordings": [{**r, "have": r["url"] in have} for r in found], "youtube": youtube}
+
+    def fetch(self, wanted, course=""):
+        """Queue recordings from a web page: each is downloaded, then treated like an upload."""
+        for r in wanted:
+            path, draft = self.place(re.sub(r"\s*[/\\:]+\s*", " - ", r["title"]) + webpage.suffix(r["url"]))
+            folder = library.folder_for(self.root, path)
+            library.set_course(folder, course)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "source.txt").write_text(r["url"], encoding="utf-8")
+            self.start(path, (r["url"], draft))
+
+    def start(self, path, source=None):
         with self.lock:
             job = {"id": len(self.jobs), "title": path.stem, "step": "Waiting", "at": 0, "total": 0, "done": False, "error": ""}
             self.jobs.append(job)
-        self.waiting.put((job, path))
+        self.waiting.put((job, path, source))
         return job
 
     def tutor(self, recording):
@@ -164,14 +184,30 @@ class Shelf:
             media.unlink(missing_ok=True)  # our copy; first, so a stop here can't bring the recording back
         shutil.rmtree(recording["folder"])
 
+    def get(self, url, draft, path, job):
+        """Download one recording. If that fails, leave nothing behind, so it can be picked again."""
+        def report(at, total):
+            job.update(step="Downloading", at=at, total=total, share=True)
+        try:
+            webpage.download(url, draft, report)
+            draft.replace(path)
+            return True
+        except (OSError, ValueError) as e:
+            job["error"] = plain(e)
+            draft.unlink(missing_ok=True)
+            shutil.rmtree(library.folder_for(self.root, path), ignore_errors=True)
+            return False
+
     def work(self):
         while True:
-            job, path = self.waiting.get()
+            job, path, source = self.waiting.get()
 
             def report(step, at, total):
-                job.update(step=step, at=at, total=total)
+                job.update(step=step, at=at, total=total, share=False)
             try:
                 report("Starting", 0, 0)
+                if source and not self.get(*source, path, job):
+                    continue
                 folder = self.process(self.root, path, self.embedder, report=report)
                 added = library.load_one(folder)
                 self.lines[added["name"]] = sentences(added["words"])
