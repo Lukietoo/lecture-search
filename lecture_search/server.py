@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import library, webpage
+from . import library, reader, webpage
 from .search import search
 
 PAGE = Path(__file__).with_name("index.html")
@@ -47,7 +47,7 @@ def make_server(shelf, port=8000):
             elif url.path == "/jobs":
                 self.json(shelf.jobs)
             elif url.path == "/reader":
-                self.json({"ready": bool(shelf.reader)})
+                self.json({"ready": bool(shelf.reader), "size": reader.SIZE, "memory": reader.MEMORY})
             elif url.path == "/quiz":
                 asked = parse_qs(url.query)
                 if not shelf.reader:
@@ -80,7 +80,7 @@ def make_server(shelf, port=8000):
                 return self.send_error(403)
             if url.path == "/reader":
                 shelf.get_reader()
-                return self.json({"ready": bool(shelf.reader)})
+                return self.json({"ready": bool(shelf.reader), "size": reader.SIZE, "memory": reader.MEMORY})
             asked = parse_qs(url.query)
             name, course = asked.get("name", [""])[0], asked.get("course", [""])[0]
             if url.path in ("/links", "/fetch"):

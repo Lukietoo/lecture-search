@@ -40,7 +40,7 @@ If you started it with `uvx`, put the rest of that line in front: `uvx --python 
 
 After updating lecture-search, run `lecture-search reindex` to rebuild the search files from the saved transcripts. Recordings added before pictures were supported get theirs then.
 
-For better first results, take the download offered under the results, or run `lecture-search reader`. It is a language model, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0), that reads the best six passages and has a say in which comes first. It is 4 GB, runs on your computer and needs about 5 GB of free memory. You still see results at once, and the order can change after some seconds (about 6 on a 4-core machine with no GPU).
+For better first results, take the download offered under the results, or run `lecture-search reader`. It is a language model, [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0), that reads the best six passages and has a say in which comes first. It runs on your computer. On a Mac with Apple silicon it is a 3.3 GB download and needs about 4 GB of free memory, elsewhere 4 GB and about 5 GB. You still see results at once, and the order can change after some seconds: about 7 on GitHub's small virtual M1 Mac, and about 6 on a 4-core machine with no GPU. The first question takes longer, because the model has to load.
 
 **Quiz me** uses the same model to check that you understood. It asks about one part of a lecture, you type an answer, and it says what was missing and opens the video where that part is explained. What you missed comes back after ten minutes, and what you knew after 1, 3, 7, 16 and then 35 days. It can ask about one lecture or a whole course.
 
@@ -87,9 +87,11 @@ A 40-minute lecture takes about 4 to 6 minutes to transcribe on a 4-core machine
 
 To repeat the scores, add the ten lectures and run `python eval/run.py --course` with `--set held-out` and `--set fresh`. For the last 40, use `--set final`, and add `--reader` for the language model.
 
+The scores with the language model are for the version most computers use. The Mac version is squeezed to 6 bits instead of 8. On GitHub's Macs it scored about the same: 36 of 40 and 58 of 70 first, 38 of 40 and 66 of 70 in the top three.
+
 ## What doesn't work well
 
-- The quiz is written and graded by a small model. On 14 answers it had not been tuned on, it agreed 12 times with verdicts Claude had decided beforehand; the other two were one step too kind and one step too harsh. It can also write a question with a wrong answer. It checks each one again before asking and drops those it doubts, but some can get through, so trust the video over the quiz.
+- The quiz is written and graded by a small model. On 14 answers it had not been tuned on, it agreed 12 times with verdicts Claude had decided beforehand, on a Mac and elsewhere; the other two were one step too kind and one step too harsh. It can also write a question with a wrong answer. It checks each one again before asking and drops those it doubts, but some can get through, so trust the video over the quiz.
 - Handwriting is often misread, and formulas are mostly missed.
 - It has not been scored on lectures with slides, only on these fourteen with a blackboard.
 - Without the language model, the first result is wrong about one time in three or four, so look at the top three. With it, about one time in six.
