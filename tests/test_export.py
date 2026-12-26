@@ -120,3 +120,13 @@ def test_the_web_quiz_asks_everything_once_then_what_was_missed(tmp_path, words,
     seen, end, fresh = json.loads(subprocess.run(["node", "-e", run, str(out)], capture_output=True, check=True, text=True).stdout)
     assert seen == ["one?", "two?", "one?"] and end == {}
     assert fresh == {"parts": 2, "known": 0, "missed": 0}
+
+
+def test_the_trained_table_fits_the_full_model(words, tmp_path):
+    from lecture_search.wordtable import QuestionTable
+    table = QuestionTable(tmp_path / "model")
+    assert table.table.dtype == np.int8 and table.table.shape[1] == table.turn.shape[1] == 128
+    vectors = np.random.default_rng(2).normal(size=(5, 384)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    squeezed = table.passages({"vectors": vectors})
+    assert squeezed.shape == (5, 128) and np.linalg.norm(squeezed, axis=1).max() <= 1.001  # so it fits in 8 bits

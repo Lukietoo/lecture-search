@@ -1,6 +1,7 @@
 """A small table with one vector per word piece (minishlab/potion-base-8M, MIT license).
 
-The exported page searches with it, and the full version uses it to double-check weak matches.
+The full version uses it to double-check weak matches. The exported page searches with QuestionTable,
+the same idea with vectors trained to agree with the full search model.
 """
 import json
 from pathlib import Path
@@ -43,10 +44,25 @@ class WordTable:
                 row /= max(np.linalg.norm(row), 1e-9)
         return out
 
+    def passages(self, recording):
+        return self.documents([p["text"] for p in recording["passages"]])
+
     def pieces(self):
         """Word pieces in the order of the table."""
         vocabulary = self.tokenizer.get_vocab()
         return sorted(vocabulary, key=vocabulary.get)
+
+
+class QuestionTable(WordTable):
+    """Turns a question into nearly what the full search model makes of it. eval/train_web_model.py made the file."""
+
+    def __init__(self, folder=None):
+        super().__init__(folder)
+        with np.load(Path(__file__).with_name("questions.npz")) as made:
+            self.table, self.turn = made["table"], made["turn"]
+
+    def passages(self, recording):
+        return recording["vectors"] @ self.turn
 
 
 def tensor(path, name):

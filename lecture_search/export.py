@@ -1,7 +1,7 @@
 """Write a copy of the page that needs no server: search runs in the browser, on any static host.
 
-The full search model is too big to send to a visitor, so this uses a table with one vector per
-word piece (minishlab/potion-base-8M, MIT license, 4 MB here). See the README for what that costs.
+The full search model is too big to send to a visitor. The passages keep its vectors, but the question
+goes through a 4 MB table trained to imitate it. See the README for what that costs.
 """
 import json
 import re
@@ -13,9 +13,8 @@ import numpy as np
 from .passages import sentences
 from .tutor import Tutor
 
-SIZE = 128             # half of each vector. All 256 numbers scored the same on eval/questions.json
-KEYWORD_WEIGHT = 0.5   # set on the tuning half of eval/questions.json
-WEAK = 0.48            # real questions scored 0.55 or more, most unrelated ones 0.44 or less
+KEYWORD_WEIGHT = 0.15  # set on the tuning half of eval/questions.json
+WEAK = 0.63            # set on real and unrelated questions: about 1 in 10 unrelated ones still gets no warning
 HERE = Path(__file__).parent
 # Some hosts serve the folder at /demo, not /demo/, and then its files look one level too high. The page
 # writes the tag for site.js itself, because a plain tag would be fetched before the base is set.
@@ -61,7 +60,7 @@ def export(recordings, out, words, youtube=None, credit="", credit_url="", examp
             entry["quiz"] = [[p["start"], p["end"], q["question"], q["answer"]] for p in tutor.parts
                              if (q := tutor.saved.get(tutor.key(p), {})).get("question")]
         course.append(entry)
-        vectors.append(words.documents([p["text"] for p in r["passages"]]))
+        vectors.append(words.passages(r))
     np.round(np.concatenate(vectors) * 127).astype(np.int8).tofile(out / "passages.bin")
     words.table.tofile(out / "words.bin")
     (out / "course.json").write_text(json.dumps(
