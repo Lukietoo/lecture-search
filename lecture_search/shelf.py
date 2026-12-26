@@ -1,5 +1,7 @@
 """The recordings being served, and a queue that adds new ones in the background."""
+import filecmp
 import json
+import os
 import queue
 import re
 import shutil
@@ -7,6 +9,7 @@ import threading
 from pathlib import Path
 
 from . import library, reader, webpage
+from .downloads import Downloads
 from .passages import sentences
 from .tutor import Tutor
 
@@ -42,7 +45,7 @@ def plain(error):
 
 
 class Shelf:
-    def __init__(self, recordings, embedder, root=None, process=process):
+    def __init__(self, recordings, embedder, root=None, process=process, downloads=None):
         self.embedder, self.root, self.process = embedder, root and Path(root), process
         self.recordings, self.jobs, self.lock = list(recordings), [], threading.Lock()
         self.tutors, self.asking = {}, threading.Lock()
@@ -50,6 +53,7 @@ class Shelf:
         self.waiting = queue.Queue()
         have = reader.find()
         self.reader = reader.Reader(have) if have else None
+        self.downloads, self.course_for_downloads = Downloads(downloads or Path.home() / "Downloads", self.downloaded), ""
         if self.root:
             self.uploads = self.root / UPLOADS
             threading.Thread(target=self.work, daemon=True).start()
@@ -130,6 +134,36 @@ class Shelf:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "source.txt").write_text(r["url"], encoding="utf-8")
             self.start(path, (r["url"], draft))
+
+    def watch(self, on, course=""):
+        """Add what is downloaded from now on to this course, until told to stop."""
+        self.course_for_downloads = course.strip()
+        self.downloads.start() if on else self.downloads.stop()
+
+    def watching(self):
+        return {"on": self.downloads.on, "folder": self.downloads.folder.name, "course": self.course_for_downloads, "error": self.downloads.error}
+
+    def downloaded(self, file):
+        """Queue our own copy of a finished download, unless the same recording is here already."""
+        try:
+            self.take(file)
+        except OSError as e:
+            self.jobs.append({"id": len(self.jobs), "title": file.stem, "step": "", "at": 0, "total": 0, "done": False, "error": plain(e)})
+
+    def take(self, file):
+        size = file.stat().st_size
+        copies = [p for p in self.uploads.iterdir() if p.stat().st_size == size] if self.uploads.is_dir() else []
+        if any(filecmp.cmp(file, p, shallow=False) for p in copies):
+            return
+        path, draft = self.place(file.name)
+        draft.unlink()
+        try:
+            os.link(file, draft)  # takes no extra space, and deleting the download later doesn't matter
+        except OSError:
+            shutil.copy(file, draft)
+        draft.replace(path)
+        library.set_course(library.folder_for(self.root, path), self.course_for_downloads)
+        self.start(path)
 
     def start(self, path, source=None):
         with self.lock:
