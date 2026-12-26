@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from .passages import sentences
+from .tutor import Tutor
 
 SIZE = 128             # half of each vector. All 256 numbers scored the same on eval/questions.json
 KEYWORD_WEIGHT = 0.5   # set on the tuning half of eval/questions.json
@@ -25,8 +26,10 @@ document.write('<script src="site.js"><\/script>');
 """
 
 
-def export(recordings, out, words, youtube=None, credit="", credit_url="", examples=()):
-    """youtube maps a recording's name to a video id. Without any, the recordings are copied into the site."""
+def export(recordings, out, words, youtube=None, credit="", credit_url="", examples=(), quiz=False):
+    """youtube maps a recording's name to a video id. Without any, the recordings are copied into the site.
+
+    quiz adds the questions the tutor has written so far, but not how anyone answered them."""
     youtube = youtube or {}
     unknown = set(youtube) - {r["name"] for r in recordings}
     if unknown:
@@ -53,6 +56,10 @@ def export(recordings, out, words, youtube=None, credit="", credit_url="", examp
             shutil.copy(media, folder / entry["media"])
         entry["lines"] = [[s["start"], s["end"], s["text"]] for s in sentences(r["words"])]
         entry["passages"] = [[p["start"], p["end"], p["text"], p.get("board", [])] for p in r["passages"]]
+        if quiz:
+            tutor = Tutor(r)
+            entry["quiz"] = [[p["start"], p["end"], q["question"], q["answer"]] for p in tutor.parts
+                             if (q := tutor.saved.get(tutor.key(p), {})).get("question")]
         course.append(entry)
         vectors.append(words.documents([p["text"] for p in r["passages"]]))
     np.round(np.concatenate(vectors) * 127).astype(np.int8).tofile(out / "passages.bin")
