@@ -6,33 +6,16 @@ permissions:
   contents: read
 jobs:
   mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install .
-      - run: |
-          set -x; sysctl hw.memsize hw.ncpu machdep.cpu.brand_string
-          pip install -q mlx-lm
-          cat > t.py <<'PY'
-          import sys, time
-          import mlx.core as mx, numpy as np
-          from mlx_lm import load, generate
-          from lecture_search import reader
-          print(mx.default_device(), mx.device_info(), flush=True)
-          t = time.time(); model, tok = load("mlx-community/Qwen3-4B-Instruct-2507-" + sys.argv[1]); print(sys.argv[1], "load", round(time.time() - t, 1), flush=True)
-          texts = ["Tomatoes need at least six hours of sun, so they go by the south wall. " * 5, "Water them in the morning, close to the soil, and never on the leaves. " * 5,
-                   "The wood for the raised beds costs two hundred dollars. " * 6, "Carrots want loose, sandy soil, and they take about ten weeks. " * 5,
-                   "Lettuce and spinach like it cool, so plant them in the shade. " * 5, "We already own the shovels and the watering can. " * 6]
-          chat = lambda x: f"<|im_start|>user\n{x}<|im_end|>\n<|im_start|>assistant\n"
-          for q in ("when should I water", "where do carrots grow best", "how much is the wood"):
-              t = time.time()
-              ids = tok.encode(chat(reader.PICK.format(question=q, excerpts="\n".join(f"{chr(65+i)}. {x}" for i, x in enumerate(texts)))), add_special_tokens=False)
-              z = model(mx.array([ids]))[0, -1]; z = np.array(z.astype(mx.float32))[[tok.convert_tokens_to_ids(c) for c in "ABCDEF"]]
-              print(q, len(ids), "tokens", "ABCDEF"[int(z.argmax())], round(time.time() - t, 2), "s for one of two orders", flush=True)
-          t = time.time(); print(generate(model, tok, prompt=chat("Write one short quiz question about this: " + texts[1]), max_tokens=60), round(time.time() - t, 1), "s")
-          PY
-          python -u t.py 4bit 2>&1 | grep -v Fetching
+      - run: pip install -q .
+      - run: python -u try.py ${{ matrix.part }} 2>&1 | grep -v Fetching
