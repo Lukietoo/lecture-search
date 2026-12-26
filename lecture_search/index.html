@@ -166,7 +166,7 @@
     <div id="hits" aria-live="polite"></div>
   </div>
   <div id="try"></div>
-  <div id="ways" hidden><button type="button">From this computer</button><button type="button">From a web page</button></div>
+  <div id="ways" hidden><button type="button">From this computer</button><button type="button">From a web page</button><button type="button">Watch my downloads</button></div>
   <div id="tip"></div>
 </main>
 <div id="work" aria-live="polite"></div>
@@ -322,6 +322,8 @@ const source = typeof site === "object" ? site : {              // an exported p
   file: (r, path) => "/files/" + encodeURIComponent(r.name) + "/" + path,
   media: r => "/media/" + encodeURIComponent(r.name),
   jobs: () => json("/jobs"),
+  watching: () => json("/watch"),
+  watch: (on, course) => send("/watch?on=" + +on + "&course=" + encodeURIComponent(course)),
   remove: r => send("/remove?name=" + encodeURIComponent(r.name)),
   move: (r, course) => send("/move?name=" + encodeURIComponent(r.name) + "&course=" + encodeURIComponent(course)),
 };
@@ -643,6 +645,7 @@ function menu() {
 
 function pick(name) {
   chosen = name; keep(); shelve(everything);
+  if (awaited.on) expect(true);                       // what you download goes to the course you have open
   const q = input.value.trim();
   if (found() && q && course.length) ask(q); else if (found()) clear(); else input.focus();
 }
@@ -720,10 +723,11 @@ source.course().then(list => {
 const picker = $("#picker"), work = $("#work"), uploads = [], dismissed = new Set();
 let watching = 0, finished = 0;
 
-const ways = $("#ways"), [local, distant] = ways.children;
+const ways = $("#ways"), [local, distant, later] = ways.children;
 $("#add").onclick = () => { ways.hidden = !ways.hidden; if (!ways.hidden) local.focus(); };
 local.onclick = () => { ways.hidden = true; picker.click(); };
 distant.onclick = () => { ways.hidden = true; remember("/"); fromPage(); };
+later.onclick = () => { ways.hidden = true; expect(true); };
 ways.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); ways.hidden = true; $("#add").focus(); } };
 ways.onfocusout = e => { if (!ways.contains(e.relatedTarget) && e.relatedTarget !== $("#add")) ways.hidden = true; };
 
@@ -798,15 +802,20 @@ async function pictures(list) {                                // load a new rec
   return list;
 }
 
-let jobs = [];
+let jobs = [], awaited = {};                                    // awaited: whether new downloads are being added, and to which course
+async function expect(on) {
+  try { awaited = await source.watch(on, chosen); } catch { return; }
+  watch();
+}
+
 async function watch() {
   clearTimeout(watching);
-  try { jobs = await source.jobs(); } catch { watching = setTimeout(watch, 3000); return; }
+  try { [jobs, awaited] = await Promise.all([source.jobs(), source.watching()]); } catch { watching = setTimeout(watch, 3000); return; }
   const done = jobs.filter(j => j.done).length;
   if (done > finished) { finished = done; shelve(await pictures(await source.course())); }
   if (!reader && jobs.some(j => j.reader && j.done)) { reader = true; if (document.body.classList.contains("asking")) quiz(); }
   show();
-  if (jobs.some(j => !j.done && !j.error)) watching = setTimeout(watch, 1000);
+  if (jobs.some(j => !j.done && !j.error)) watching = setTimeout(watch, 1000); else if (awaited.on) watching = setTimeout(watch, 2000);
 }
 
 function show() {
@@ -823,6 +832,12 @@ function show() {
     }
     return row;
   }));
+  if (!awaited.on && !awaited.error) return;
+  const row = make("div"), b = make("button", awaited.on ? "Stop" : "Dismiss"); b.type = "button"; b.onclick = () => expect(false);
+  row.append(make("b", awaited.on ? "Watching " + awaited.folder : "Can't watch your downloads"),
+    make("span", awaited.error || "Recordings you download from now on are added" + (awaited.course ? " to " + awaited.course : "")), b);
+  if (awaited.error) row.className = "failed";
+  work.append(row);
 }
 </script>
 </html>

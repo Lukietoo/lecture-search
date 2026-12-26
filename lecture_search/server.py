@@ -46,6 +46,8 @@ def make_server(shelf, port=8000):
                 self.json(shelf.course())
             elif url.path == "/jobs":
                 self.json(shelf.jobs)
+            elif url.path == "/watch":
+                self.json(shelf.watching())
             elif url.path == "/reader":
                 self.json({"ready": bool(shelf.reader), "size": reader.SIZE, "memory": reader.MEMORY})
             elif url.path == "/quiz":
@@ -71,18 +73,21 @@ def make_server(shelf, port=8000):
                 self.send_error(404)
 
         def do_POST(self):
-            """Save an upload and queue it, move or remove a recording, get the model, check an answer, or add from a web page. The header can't be sent by another website without asking first."""
+            """Save an upload and queue it, move or remove a recording, get the model, check an answer, watch the downloads, or add from a web page. The header can't be sent by another website without asking first."""
             url = urlparse(self.path)
             self.close_connection = True
             if not self.allowed():
                 return
-            if url.path not in ("/upload", "/move", "/remove", "/reader", "/answer", "/links", "/fetch") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
+            if url.path not in ("/upload", "/move", "/remove", "/reader", "/answer", "/links", "/fetch", "/watch") or not shelf.root or self.headers.get("X-Lecture-Search") != "1":
                 return self.send_error(403)
             if url.path == "/reader":
                 shelf.get_reader()
                 return self.json({"ready": bool(shelf.reader), "size": reader.SIZE, "memory": reader.MEMORY})
             asked = parse_qs(url.query)
             name, course = asked.get("name", [""])[0], asked.get("course", [""])[0]
+            if url.path == "/watch":
+                shelf.watch(asked.get("on") == ["1"], course)
+                return self.json(shelf.watching())
             if url.path in ("/links", "/fetch"):
                 size = self.headers.get("Content-Length", "")
                 body = self.rfile.read(min(int(size), 1_000_000) if size.isdigit() else 0).decode("utf-8", "replace")
