@@ -77,10 +77,34 @@ const site = (() => {
   const get = async (path, kind) => { const r = await fetch(path); if (!r.ok) throw new Error(path + " " + r.status); return r[kind](); };
   let loading;
 
+  // The quiz. No model here, so the visitor compares their own answer with the lecture's. What they knew stays in their browser.
+  const known = () => { try { return JSON.parse(localStorage.getItem("quiz")) || {}; } catch { return {}; } };
+  const quizKey = (r, q) => r.name + "@" + Math.round(q[0]);
+  const progress = (r, marks) => ({ parts: r.quiz.length, known: r.quiz.filter(q => marks[quizKey(r, q)] === 1).length,
+    missed: r.quiz.filter(q => marks[quizKey(r, q)] === 0).length });
+
+  function next(course, name, marks, last) {                   // new questions first, one lecture after another, then the missed ones
+    const here = data.course.filter(r => r.quiz?.length && (name ? r.name === name : !course || r.course === course));
+    const all = here.flatMap(r => r.quiz.map((q, i) => ({ r, q, i, mark: marks[quizKey(r, q)] }))).sort((a, b) => a.i - b.i);
+    const left = [...all.filter(x => x.mark === undefined), ...all.filter(x => x.mark === 0)];
+    const pick = left.find(x => quizKey(x.r, x.q) !== last) || left[0];
+    return pick ? { recording: pick.r.name, key: quizKey(pick.r, pick.q), question: pick.q[2], progress: progress(pick.r, marks) } : {};
+  }
+  let last;
+
   return {
     get credit() { return data.credit; },
     get examples() { return data.examples; },
-    prepare, search, pieces, set table(bytes) { table = new Int8Array(bytes); },
+    prepare, search, pieces, next,
+    get quizzes() { return data.course.some(r => r.quiz?.length); },
+    async quiz(course, name) { const q = next(course, name, known(), last); last = q.key; return q; },
+    async answer(name, key) {
+      const r = data.course.find(r => r.name === name), [start, end, , answer] = r.quiz.find(q => quizKey(r, q) === key);
+      return { answer, start, end, progress: progress(r, known()) };
+    },
+    mark(key, knew) { try { localStorage.setItem("quiz", JSON.stringify({ ...known(), [key]: +knew })); } catch {} },
+    forget() { try { localStorage.removeItem("quiz"); } catch {} last = undefined; },
+    set table(bytes) { table = new Int8Array(bytes); },
     async course() {
       const [json, bytes] = await Promise.all([get("course.json", "json"), get("passages.bin", "arrayBuffer")]);
       prepare(json, bytes);

@@ -94,3 +94,29 @@ def test_the_browser_searches_one_course(tmp_path, words, recordings):
     inside, nothing = json.loads(subprocess.run(["node", "-e", run, str(out)], capture_output=True, check=True, text=True).stdout)
     assert [h["recording"] for h in inside] == ["b"] * 4 and nothing == []
     assert inside[0]["text"] == "what is a pivot"
+
+
+def test_the_quiz_is_only_exported_when_asked_and_without_anyones_answers(tmp_path, words, recordings):
+    saved = {"0": {"question": "Why?", "answer": "Because.", "streak": 2, "tries": 5, "due": 123}}
+    (tmp_path / "quiz.json").write_text(json.dumps(saved))
+    read = lambda out: json.loads((out / "course.json").read_text())["course"][0]
+    assert "quiz" not in read(export(recordings, tmp_path / "plain", words))
+    assert read(export(recordings, tmp_path / "site", words, quiz=True))["quiz"] == [[0, 3.5, "Why?", "Because."]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_web_quiz_asks_everything_once_then_what_was_missed(tmp_path, words, recordings):
+    out = export(recordings, tmp_path / "site", words)
+    run = """
+      const fs = require("fs"), site = require(process.argv[1] + "/site.js"), data = JSON.parse(fs.readFileSync(process.argv[1] + "/course.json"));
+      data.course[0].quiz = [[0, 1, "one?", "1"], [5, 6, "two?", "2"]]; site.prepare(data, new ArrayBuffer(0));
+      const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+      (async () => {
+        const seen = [];
+        for (const knew of [false, true, true]) { const q = await site.quiz("", ""); seen.push(q.question); site.mark(q.key, knew); }
+        const end = await site.quiz("", ""); site.forget();
+        console.log(JSON.stringify([seen, end, (await site.quiz("", "")).progress]));
+      })();"""
+    seen, end, fresh = json.loads(subprocess.run(["node", "-e", run, str(out)], capture_output=True, check=True, text=True).stdout)
+    assert seen == ["one?", "two?", "one?"] and end == {}
+    assert fresh == {"parts": 2, "known": 0, "missed": 0}

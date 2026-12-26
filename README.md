@@ -52,6 +52,8 @@ Search covers every recording you have added. To search only one, use `--in`, fo
 
 The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. Only publish recordings you are allowed to share.
 
+`--quiz` adds the quiz questions written so far. Nothing on the exported page can judge an answer, so visitors compare theirs with the lecture's and say whether they knew it. That stays in their browser. Read the questions before you publish them, in `quiz.json` in each recording's folder, because some can be wrong.
+
 The full search model is too big for a web page, so the exported page uses a smaller one, about 4 MB. On the 70 questions below, searching all ten lectures at once, the right moment is first for 34 and in the top three for 50, against 36 and 57 for the full version. Those are strict scores, explained below. The YouTube player was checked in a real browser with one of the lectures.
 
 ## How well it works so far

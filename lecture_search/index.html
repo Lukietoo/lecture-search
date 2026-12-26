@@ -109,7 +109,8 @@
   .asking .quiz { width: min(720px, 100%); margin: 4vh auto 0; gap: 24px; }
   .asking .quiz h2 { font-size: 28px; line-height: 1.35; }
   #quiz { display: none; border: 0; background: none; font: inherit; color: var(--ink); padding: 12px 0 12px 12px; cursor: pointer; white-space: nowrap; }
-  .can-add.has-some #quiz { display: block; }
+  .can-add.has-some #quiz, .can-quiz #quiz { display: block; }
+  .can-quiz #quiz { padding-right: 28px; }
   .found #quiz, .busy #quiz { display: none !important; }
   #ways { position: absolute; right: 16px; top: 0; z-index: 4; background: #fff; border: 1px solid var(--ink); border-top: 0; display: grid; }
   #ways[hidden] { display: none; }
@@ -132,6 +133,7 @@
     .found #clear { display: block; }
     #add span { display: none; }
     #clear, #add { padding: 12px 16px; }
+    .can-quiz #quiz { padding-right: 16px; }
     #work div { padding: 10px 16px; }
     #try { padding: 12px 16px; }
     footer { padding: 8px 16px; font-size: 12px; }
@@ -514,22 +516,32 @@ $("#quiz").onclick = () => { about = ""; ahead = null; remember("/"); document.t
 
 function panel(...parts) {
   const box = make("div", "", "quiz"), of = make("select"); of.setAttribute("aria-label", "What to ask about");
-  of.append(new Option(chosen ? "All of " + chosen : "All recordings", ""), ...course.map(r => new Option(r.title, r.name))); of.value = about;
+  of.append(new Option(chosen ? "All of " + chosen : "All recordings", ""), ...course.filter(r => !source.mark || r.quiz?.length).map(r => new Option(r.title, r.name))); of.value = about;
   of.onchange = () => { about = of.value; ahead = null; quiz(); };
   box.append(...course.length > 1 ? [of] : [], ...parts); side.replaceChildren(box); side.scrollTop = 0;
 }
 
-const tally = (p, name) => make("small", (course.find(r => r.name === name)?.title || "This lecture") + ": " + p.known + " of " + p.parts + " parts understood" + (p.missed ? ", " + p.missed + " to go over again" : ""));
+const tally = (p, name) => make("small", (course.find(r => r.name === name)?.title || "This lecture") + ": " + p.known + " of " + p.parts + (source.mark ? " questions known" : " parts understood") + (p.missed ? ", " + p.missed + " to go over again" : ""));
 
 async function quiz() {
   const mine = ++latest;
   hits = []; video.pause(); document.body.classList.add("found", "asking"); moment = 1; flights = []; draw();
-  if (!reader) return panel(make("h2", "The quiz needs a language model"), offer("It writes questions from your lectures and checks your answers. "));
+  if (!reader && !source.mark) return panel(make("h2", "The quiz needs a language model"), offer("It writes questions from your lectures and checks your answers. "));
   panel(make("h2", "Writing a question\u2026"));
   const next = await (ahead || source.quiz(chosen, about)).catch(() => null); ahead = null;
   if (mine !== latest) return;
   if (!next) return panel(make("h2", "The question didn't come. Is lecture-search still running in the terminal?"));
+  if (!next.question && source.mark) {
+    const over = make("button", "Start over", "main"); over.type = "button"; over.onclick = () => { source.forget(); quiz(); };
+    const row = make("div"); row.append(over); return panel(make("h2", "You knew every one of these."), row);
+  }
   if (!next.question) return panel(make("h2", "Nothing left to ask today. Questions come back when it's time to check them again."));
+  if (source.mark) {                                           // an exported page has no model to judge an answer
+    const show = make("button", "Show the answer", "main"), row = make("div"); show.type = "button"; row.append(show);
+    show.onclick = async () => explain(next, "", await source.answer(next.recording, next.key));
+    panel(make("h2", next.question), make("p", "Answer it in your head first.", "said"), row, tally(next.progress, next.recording));
+    return show.focus({ preventScroll: true });
+  }
   const box = make("textarea"), check = make("button", "Check", "main"), pass = make("button", "I don't know"), row = make("div");
   box.setAttribute("aria-label", "Your answer"); box.maxLength = 1500; check.type = pass.type = "button"; row.append(check, pass);
   panel(make("h2", next.question), box, row, tally(next.progress, next.recording)); box.focus();
@@ -549,11 +561,16 @@ function explain(asked, text, result) {
   const words = { right: "Right", partly: "Partly right", wrong: text ? "Not quite" : "Here it is" }, row = make("div"), next = make("button", "Next question", "main"), again = make("button", "Play from " + clock(result.start));
   next.type = again.type = "button"; row.append(next, again);
   document.body.classList.remove("asking");
-  panel(make("h2", asked.question), ...text ? [make("p", text, "said")] : [], make("span", words[result.verdict] || "Couldn't judge that", result.verdict || "wrong"),
+  if (source.mark) {
+    next.textContent = "I knew that"; const missed = make("button", "Ask me again later"); missed.type = "button"; next.after(missed);
+    next.onclick = () => { source.mark(asked.key, true); quiz(); }; missed.onclick = () => { source.mark(asked.key, false); quiz(); };
+    panel(make("h2", asked.question), make("p", result.answer), row, tally(result.progress, asked.recording));
+  } else panel(make("h2", asked.question), ...text ? [make("p", text, "said")] : [], make("span", words[result.verdict] || "Couldn't judge that", result.verdict || "wrong"),
     make("p", result.feedback || result.answer), ...text && result.verdict !== "right" && result.feedback ? [make("p", "The lecture's answer: " + result.answer)] : [], row, tally(result.progress, asked.recording));
   hits = [{ of, start: result.start, end: result.end, lines: [] }]; hits.on = 0;
   layout(); open(of, result.start, false); draw(); next.focus({ preventScroll: true });
   again.onclick = () => open(of, result.start);
+  if (source.mark) return;
   ahead = source.quiz(chosen, about); ahead.catch(() => {});     // written while you read this one
   next.onclick = quiz;
 }
@@ -693,6 +710,7 @@ source.course().then(list => {
   if (!tiles.length && course.length === 1) { start(); open(course[0], 0, false); }
   new ResizeObserver(layout).observe(main);
   if (source.jobs) { document.body.classList.add("can-add"); watch(); }
+  if (source.quizzes) document.body.classList.add("can-quiz");
   if (source.reader) source.reader().then(r => { reader = r.ready; sizes = r; }).catch(() => {});
   if (course.length) recall();
 }).catch(() => { side.replaceChildren(make("p", "The recordings didn't load. Is lecture-search still running in the terminal?", "note")); document.body.classList.add("found"); });
