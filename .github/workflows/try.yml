@@ -15,24 +15,24 @@ jobs:
           python-version: "3.13"
       - run: pip install .
       - run: |
-          sysctl hw.memsize hw.ncpu machdep.cpu.brand_string
+          set -x; sysctl hw.memsize hw.ncpu machdep.cpu.brand_string
+          pip install -q mlx-lm
           cat > t.py <<'PY'
-          import sys, time, ctranslate2
+          import sys, time
+          import mlx.core as mx, numpy as np
+          from mlx_lm import load, generate
           from lecture_search import reader
-          device, kind, threads = sys.argv[1], sys.argv[2], int(sys.argv[3])
-          print("==", device, kind, threads, ctranslate2.get_supported_compute_types(device) if device != "cpu" or 1 else "", flush=True)
-          r = reader.Reader(reader.find(download=True))
-          from tokenizers import Tokenizer
-          t = time.time()
-          r.tokenizer = Tokenizer.from_file(str(r.folder / "tokenizer.json"))
-          r.model = ctranslate2.Generator(str(r.folder), device=device, compute_type=kind, intra_threads=threads)
-          print("load", round(time.time() - t, 1), flush=True)
+          print(mx.default_device(), mx.device_info(), flush=True)
+          t = time.time(); model, tok = load("mlx-community/Qwen3-4B-Instruct-2507-" + sys.argv[1]); print(sys.argv[1], "load", round(time.time() - t, 1), flush=True)
           texts = ["Tomatoes need at least six hours of sun, so they go by the south wall. " * 5, "Water them in the morning, close to the soil, and never on the leaves. " * 5,
                    "The wood for the raised beds costs two hundred dollars. " * 6, "Carrots want loose, sandy soil, and they take about ten weeks. " * 5,
                    "Lettuce and spinach like it cool, so plant them in the shade. " * 5, "We already own the shovels and the watering can. " * 6]
-          for q in ("when should I water", "where do carrots grow best"):
-              t = time.time(); print(q, r.choose(q, texts).round(2), round(time.time() - t, 1), "s", flush=True)
-          t = time.time(); print(r.write("Write one short quiz question about this: " + texts[1], 60), round(time.time() - t, 1), "s")
+          chat = lambda x: f"<|im_start|>user\n{x}<|im_end|>\n<|im_start|>assistant\n"
+          for q in ("when should I water", "where do carrots grow best", "how much is the wood"):
+              t = time.time()
+              ids = tok.encode(chat(reader.PICK.format(question=q, excerpts="\n".join(f"{chr(65+i)}. {x}" for i, x in enumerate(texts)))), add_special_tokens=False)
+              z = model(mx.array([ids]))[0, -1]; z = np.array(z.astype(mx.float32))[[tok.convert_tokens_to_ids(c) for c in "ABCDEF"]]
+              print(q, len(ids), "tokens", "ABCDEF"[int(z.argmax())], round(time.time() - t, 2), "s for one of two orders", flush=True)
+          t = time.time(); print(generate(model, tok, prompt=chat("Write one short quiz question about this: " + texts[1]), max_tokens=60), round(time.time() - t, 1), "s")
           PY
-          brew install coreutils > /dev/null 2>&1 || true
-          for c in "mps int8 0" "mps float16 0" "mps default 0" "cpu int8_float32 3"; do gtimeout 300 python -u t.py $c 2>&1 | grep -v Fetching || echo failed; memory_pressure | tail -1; done
+          python -u t.py 4bit 2>&1 | grep -v Fetching
