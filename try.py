@@ -1,7 +1,11 @@
+import sys, time
+from huggingface_hub import snapshot_download
+from lecture_search import reader
+FOLDER = snapshot_download("mlx-community/Qwen3-4B-Instruct-2507-" + sys.argv[1])
 import json, sys, time, threading
 from lecture_search import reader
-k = int(sys.argv[1]); D = json.load(open("try.json"))["questions"][k::5]
-r = reader.Reader(reader.find(download=True)); print(reader.MODEL, reader.on_disk(), reader.SIZE, flush=True)
+k = int(sys.argv[2]); D = json.load(open("try.json"))["questions"][k::2]
+r = reader.Reader(FOLDER)
 def first():
     t = time.time(); r.choose("warm", ["a", "b"]); print("load", round(time.time() - t, 1), flush=True)
 th = threading.Thread(target=first); th.start(); th.join()

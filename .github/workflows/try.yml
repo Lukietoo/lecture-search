@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2]
+        run: ["quiz.py 5bit", "quiz.py 6bit", "quiz.py 8bit", "try.py 6bit 0", "try.py 6bit 1"]
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -18,4 +18,4 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -q .
-      - run: python -u quiz.py ${{ matrix.part }} 2>&1 | grep -v Fetching
+      - run: python -u ${{ matrix.run }} 2>&1 | grep -v Fetching
