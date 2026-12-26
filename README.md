@@ -62,7 +62,18 @@ The recordings are copied into the folder. To play them from YouTube instead, ad
 
 `--quiz` adds the quiz questions written so far. Nothing on the exported page can judge an answer, so visitors compare theirs with the lecture's and say whether they knew it. That stays in their browser. Read the questions before you publish them, in `quiz.json` in each recording's folder, because some can be wrong.
 
-The full search model is too big for a web page, so the exported page uses a smaller one, about 4 MB. On the 70 questions below, searching all ten lectures at once, the right moment is first for 34 and in the top three for 50, against 36 and 57 for the full version. Those are strict scores, explained below. The YouTube player was checked in a real browser with one of the lectures.
+The full search model is too big for a web page. The exported page uses a 4 MB table trained to imitate it on 140,000 public questions ([eval/train_web_model.py](eval/train_web_model.py)). These are its scores on the questions below, against the general word table it replaced:
+
+| | First result is right | Right one in the top 3 |
+| --- | --- | --- |
+| 70 questions, ten lectures at once: before | 39 | 53 |
+| Now | 49 | 60 |
+| Full version | 48 | 61 |
+| Last 40 questions, four lectures at once: before | 26 | 34 |
+| Now | 26 | 33 |
+| Full version | 26 | 38 |
+
+So it gained a lot on the first set and nothing on the second. The YouTube player was checked in a real browser with one of the lectures.
 
 ## How well it works so far
 

@@ -22,4 +22,4 @@ lecture-search = "lecture_search.cli:main"
 packages = ["lecture_search"]
 
 [tool.setuptools.package-data]
-lecture_search = ["index.html", "site.js"]
+lecture_search = ["index.html", "site.js", "questions.npz"]
