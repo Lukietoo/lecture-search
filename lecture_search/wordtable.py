@@ -1,7 +1,7 @@
 """A small table with one vector per word piece (minishlab/potion-base-8M, MIT license).
 
 The full version uses it to double-check weak matches. The exported page searches with QuestionTable,
-the same idea with vectors trained to agree with the full search model.
+the same idea with vectors trained to agree with a small search model.
 """
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 WORDS = "minishlab/potion-base-8M"
+SMALL = "BAAI/bge-small-en-v1.5"  # MIT license. A table trained on the full search model did no better on a page
 
 
 class WordTable:
@@ -54,15 +55,21 @@ class WordTable:
 
 
 class QuestionTable(WordTable):
-    """Turns a question into nearly what the full search model makes of it. eval/train_web_model.py made the file."""
+    """Turns a question into nearly what a small search model makes of it. eval/train_web_model.py made the file.
+
+    The passages go through the small model itself, once, when the page is exported."""
 
     def __init__(self, folder=None):
         super().__init__(folder)
         with np.load(Path(__file__).with_name("questions.npz")) as made:
             self.table, self.turn = made["table"], made["turn"]
+        self.model = None
 
     def passages(self, recording):
-        return recording["vectors"] @ self.turn
+        if self.model is None:
+            from fastembed import TextEmbedding
+            self.model = TextEmbedding(SMALL)
+        return np.array(list(self.model.embed([p["text"] for p in recording["passages"]])), dtype=np.float32) @ self.turn
 
 
 def tensor(path, name):

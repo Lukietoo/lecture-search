@@ -1,7 +1,7 @@
 """Write a copy of the page that needs no server: search runs in the browser, on any static host.
 
-The full search model is too big to send to a visitor. The passages keep its vectors, but the question
-goes through a 4 MB table trained to imitate it. See the README for what that costs.
+The search model is too big to send to a visitor. The passages go through a smaller one here, and the
+question goes through a 4 MB table trained to imitate that one. See the README for what that costs.
 """
 import json
 import re

@@ -1,8 +1,8 @@
 """Make lecture_search/questions.npz, the small question model of the exported page.
 
-The full search model turns a question into 768 numbers. This finds one vector per word piece so that
+A small search model (bge-small) turns a question into 384 numbers. This finds one vector per word piece so that
 their sum points the same way, learned from 140,000 public questions (Natural Questions and SQuAD).
-The passages keep the full model's own vectors, squeezed to the same 128 directions.
+The passages keep that model's own vectors, squeezed to the same 128 directions.
 Needs `pip install scipy pyarrow` and about 15 minutes. Usage: python eval/train_web_model.py
 """
 import random
@@ -13,10 +13,12 @@ import pyarrow.parquet as parquet
 from huggingface_hub import hf_hub_download
 from scipy.sparse import csr_matrix
 
-from lecture_search.search import QUERY_PREFIX, Embedder
-from lecture_search.wordtable import WordTable
+from fastembed import TextEmbedding
+
+from lecture_search.wordtable import SMALL, WordTable
 
 OUT = Path(__file__).parents[1] / "lecture_search" / "questions.npz"
+PREFIX = "Represent this sentence for searching relevant passages: "  # what this model expects before a question
 QUESTIONS, SIZE, PULL, ROUNDS = 140_000, 128, .003, 30  # PULL: how strongly rare pieces stay near their starting point
 
 
@@ -42,7 +44,7 @@ def shares(texts, words):
 
 
 def fit(x, y, start):
-    """Least squares by conjugate gradients, starting from the general word table mapped onto the full model."""
+    """Least squares by conjugate gradients, starting from the general word table mapped onto the small model."""
     mapped = x @ start
     start = start @ np.linalg.solve(mapped.T @ mapped + .1 * np.eye(start.shape[1]), mapped.T @ y)
     left = x.T @ (y - x @ start)
@@ -60,8 +62,8 @@ def fit(x, y, start):
 
 
 def main():
-    words, embedder, texts = WordTable(), Embedder(), questions()
-    y = np.array(list(embedder.model.embed([QUERY_PREFIX + t for t in texts], batch_size=64)), np.float32)
+    words, model, texts = WordTable(), TextEmbedding(SMALL), questions()
+    y = np.array(list(model.embed([PREFIX + t for t in texts], batch_size=128)), np.float32)
     x = shares(texts, words)
     pieces = fit(x, y, words.table * np.float32(words.scale))
     guesses = x @ pieces
