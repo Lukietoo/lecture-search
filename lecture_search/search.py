@@ -21,6 +21,11 @@ def tokens(text):
     return [t for t in re.findall(r"[a-z0-9]+", text.lower()) if t not in STOP]
 
 
+def singular(text):
+    """The set of words, with "costs" counted as "cost"."""
+    return {t[:-1] if len(t) > 3 and t.endswith("s") and not t.endswith("ss") else t for t in tokens(text)}
+
+
 def bm25(query, docs, k1=1.5, b=0.75):
     """Classic keyword score of the query against every document."""
     counts = [Counter(tokens(d)) for d in docs]
@@ -77,9 +82,9 @@ def search(question, recordings, embedder, top=5, reader=None):
     meaning = np.concatenate([r["vectors"] for r in recordings]) @ embedder.query(question)
     texts = [searchable(p) for _, p in everything]
     combined = combine(meaning, bm25(question, texts))
-    words = set(tokens(question))
+    words = singular(question)
     closest = meaning.max()
-    weak = bool(closest < UNSURE) and not any(len(words & set(tokens(t))) > len(words) / 2 for t in texts)
+    weak = bool(closest < UNSURE) and not any(len(words & singular(t)) > len(words) / 2 for t in texts)
     if weak and closest >= WEAK:
         weak = embedder.words_match(question, [p["text"] for _, p in everything]) < WORDS_WEAK
     results = []

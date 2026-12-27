@@ -175,6 +175,7 @@ def test_unrelated_questions_are_marked_weak():
     assert not search("row", one, e)[0]["weak"]
     assert search("sourdough bread", one, e)[0]["weak"]
     assert not search("pivot", one, e)[0]["weak"]  # the word is there, whatever the model thinks
+    assert not search("pivots", one, e)[0]["weak"]  # "pivots" counts as "pivot"
 
 
 def test_the_word_table_settles_borderline_matches():
