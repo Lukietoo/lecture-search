@@ -96,6 +96,12 @@ def test_the_browser_searches_one_course(tmp_path, words, recordings):
     assert inside[0]["text"] == "what is a pivot"
 
 
+def test_an_example_can_belong_to_a_course(tmp_path, words, recordings):
+    other = {**recordings[0], "name": "b", "course": "Math 54"}
+    out = export([recordings[0], other], tmp_path / "site", words, examples=["Math 54=what is a pivot", "why is x = 2", "=what"])
+    assert json.loads((out / "course.json").read_text())["examples"] == [["Math 54", "what is a pivot"], ["", "why is x = 2"], ["", "=what"]]
+
+
 def test_the_quiz_is_only_exported_when_asked_and_without_anyones_answers(tmp_path, words, recordings):
     saved = {"0": {"question": "Why?", "answer": "Because.", "streak": 2, "tries": 5, "due": 123}}
     (tmp_path / "quiz.json").write_text(json.dumps(saved))
