@@ -669,6 +669,9 @@ function shelve(list) {
   });
   course = chosen ? everything.filter(r => r.course === chosen) : everything;
   menu();
+  $("#try").replaceChildren(...(source.examples || []).filter(([of]) => !chosen || !of || of === chosen).map(([, q]) => {
+    const b = make("button", q); b.type = "button"; b.onclick = () => { input.value = q; ask(q); }; return b;
+  }));
   const step = Math.max(1, course.reduce((n, r) => n + r.times.length, 0) / 1500);   // more pictures than this are too small to see
   for (const r of course) {
     const keep = r.times.map((_, i) => i).filter(i => !i || Math.floor(i / step) !== Math.floor((i - 1) / step));
@@ -698,10 +701,6 @@ source.course().then(list => {
     const box = make("div", "", "tube"); video.replaceWith(box); video = new YouTubePlayer(box);
   }
   wire();
-  for (const q of source.examples || []) {
-    const b = make("button", q); b.type = "button"; b.onclick = () => { input.value = q; ask(q); };
-    $("#try").append(b);
-  }
   if (source.credit?.text) {
     const { text, url } = source.credit, link = make(url ? "a" : "span", text);
     if (url) link.href = url;

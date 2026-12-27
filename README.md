@@ -58,7 +58,7 @@ Search covers every recording you have added. To search only one, use `--in`, fo
 
 `lecture-search export site` writes a copy of the page that needs no server. Search runs in the visitor's browser, so any static host works.
 
-The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. Only publish recordings you are allowed to share.
+The recordings are copied into the folder. To play them from YouTube instead, add `--youtube RECORDING=VIDEO_ID` for each one. Use `--credit` and `--credit-url` to say whose recordings they are, and `--example` to offer visitors a question to try. With more than one course, `--example "Math 54=what is a pivot"` offers it only where it fits. Only publish recordings you are allowed to share.
 
 `--quiz` adds the quiz questions written so far. Nothing on the exported page can judge an answer, so visitors compare theirs with the lecture's and say whether they knew it. That stays in their browser. Read the questions before you publish them, in `quiz.json` in each recording's folder, because some can be wrong.
 

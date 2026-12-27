@@ -25,8 +25,17 @@ document.write('<script src="site.js"><\/script>');
 """
 
 
+def offer(example, recordings):
+    """Split an example into its course, "" for any, and the question."""
+    course, found, question = example.partition("=")
+    return [course, question] if found and course in {r["course"] for r in recordings} - {""} else ["", example]
+
+
 def export(recordings, out, words, youtube=None, credit="", credit_url="", examples=(), quiz=False):
     """youtube maps a recording's name to a video id. Without any, the recordings are copied into the site.
+
+    An example is a question to offer visitors. "Math 54=what is a pivot" is only offered while Math 54 or
+    everything is being searched.
 
     quiz adds the questions the tutor has written so far, but not how anyone answered them."""
     youtube = youtube or {}
@@ -65,7 +74,7 @@ def export(recordings, out, words, youtube=None, credit="", credit_url="", examp
     words.table.tofile(out / "words.bin")
     (out / "course.json").write_text(json.dumps(
         {"course": course, "pieces": words.pieces(), "size": int(words.table.shape[1]),
-         "weight": KEYWORD_WEIGHT, "weak": WEAK, "credit": {"text": credit, "url": credit_url}, "examples": list(examples)}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+         "weight": KEYWORD_WEIGHT, "weak": WEAK, "credit": {"text": credit, "url": credit_url}, "examples": [offer(e, recordings) for e in examples]}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     shutil.copy(HERE / "site.js", out)
     page = (HERE / "index.html").read_text(encoding="utf-8")
     (out / "index.html").write_text(re.sub(r"<script>", lambda _: SCRIPTS + "<script>", page, count=1),

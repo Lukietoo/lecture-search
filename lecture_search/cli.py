@@ -70,7 +70,8 @@ def main(argv=None):
                      help="play this recording from YouTube instead of copying it")
     web.add_argument("--credit", default="", help="who made the recordings, shown at the bottom of the page")
     web.add_argument("--credit-url", default="", help="where the credit links to")
-    web.add_argument("--example", action="append", default=[], help="a question to offer visitors, can be repeated")
+    web.add_argument("--example", action="append", default=[], metavar="[COURSE=]QUESTION",
+                     help="a question to offer visitors, can be repeated")
     web.add_argument("--quiz", action="store_true", help="include the quiz questions written so far. Read them first: some can be wrong")
     args = parser.parse_args(argv)
     if not args.command:
