@@ -69,6 +69,16 @@ def index(folder, embedder):
     np.save(folder / "vectors.npy", embedder.documents([p["text"] for p in parts]))
 
 
+def refresh(root, size, get_embedder, report=print):
+    """Rebuild search for recordings that were added with an older search model."""
+    embedder = None
+    for name in names(root):
+        if np.load(Path(root) / name / "vectors.npy", mmap_mode="r").shape[1] != size:
+            embedder = embedder or get_embedder()
+            report(f"Updating search for {name}")
+            index(Path(root) / name, embedder)
+
+
 def names(root):
     return sorted((p.parent.name for p in Path(root).glob("*/vectors.npy")), key=natural)
 

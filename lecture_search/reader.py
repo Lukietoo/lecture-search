@@ -24,7 +24,7 @@ else:
     REVISION = "ab26c167dd687295980bbfc9f6b696f455b794c4"
     FILES = ["config.json", "model.bin", "tokenizer.json", "vocabulary.json"]
     SIZE, MEMORY = 4_043_000_000, 5_000_000_000
-WEIGHT = 0.05  # how much the model's choice adds to the search score. Set on the tuning half of eval/questions.json
+WEIGHT = 0.1  # how much the model's choice adds to the search score. Set on the tuning half of eval/questions.json
 CHOICES = 6
 
 PICK = """A student is searching a recorded lecture. Question: "{question}"
