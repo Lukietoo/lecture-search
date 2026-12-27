@@ -98,6 +98,16 @@ def test_board_text_counts_as_a_keyword():
     assert search("permutation", [recording("a", p, e)], e)[0]["start"] == 20
 
 
+def test_an_older_search_index_is_rebuilt_once(tmp_path):
+    folder = make_library(tmp_path, tmp_path / "x.mp4", "The row picture. " * 30)
+    np.save(folder / "vectors.npy", np.zeros((3, 2), np.float32))
+    said = []
+    library.refresh(tmp_path, 3, FakeEmbedder, said.append)
+    assert len(said) == 1 and library.load(tmp_path)[0]["vectors"].shape[1] == 3
+    library.refresh(tmp_path, 3, None, said.append)  # nothing left to do, so the model isn't even loaded
+    assert len(said) == 1
+
+
 def test_lecture_2_comes_before_lecture_14():
     assert sorted(["lecture-14", "lecture-2"], key=library.natural) == ["lecture-2", "lecture-14"]
 
@@ -173,7 +183,7 @@ def test_the_word_table_settles_borderline_matches():
             self.words = words
 
         def query(self, text):
-            return np.array([.6, 0, 0], np.float32)
+            return np.array([.3, 0, 0], np.float32)
 
         def words_match(self, question, texts):
             return self.words

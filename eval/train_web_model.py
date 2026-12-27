@@ -1,6 +1,6 @@
 """Make lecture_search/questions.npz, the small question model of the exported page.
 
-The full search model turns a question into 384 numbers. This finds one vector per word piece so that
+The full search model turns a question into 768 numbers. This finds one vector per word piece so that
 their sum points the same way, learned from 140,000 public questions (Natural Questions and SQuAD).
 The passages keep the full model's own vectors, squeezed to the same 128 directions.
 Needs `pip install scipy pyarrow` and about 15 minutes. Usage: python eval/train_web_model.py
@@ -61,7 +61,7 @@ def fit(x, y, start):
 
 def main():
     words, embedder, texts = WordTable(), Embedder(), questions()
-    y = np.array(list(embedder.model.embed([QUERY_PREFIX + t for t in texts], batch_size=128)), np.float32)
+    y = np.array(list(embedder.model.embed([QUERY_PREFIX + t for t in texts], batch_size=64)), np.float32)
     x = shares(texts, words)
     pieces = fit(x, y, words.table * np.float32(words.scale))
     guesses = x @ pieces

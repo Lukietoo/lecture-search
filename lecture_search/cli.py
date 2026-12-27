@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from . import library, reader
-from .search import Embedder, search
+from .search import SIZE, Embedder, search
 from .shelf import look, process
 
 
@@ -100,6 +100,7 @@ def main(argv=None):
             library.index(transcript.parent, embedder)
             print(f"Indexed {transcript.parent.name}")
         return
+    library.refresh(args.library, SIZE, Embedder)
     if args.command == "open" and not args.name and not library.names(args.library):
         recordings = []
     else:

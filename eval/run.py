@@ -14,18 +14,19 @@ import numpy as np
 
 from lecture_search import library, reader
 from lecture_search.cli import clock
-from lecture_search.search import Embedder, bm25, search
+from lecture_search.search import SIZE, Embedder, bm25, search, searchable
 
 QUESTIONS = Path(__file__).with_name("questions.json")
 
 
-def by_score(scores, passages, top=3):
+def by_score(score, recordings, top=3):
     """Best passages by one score, skipping overlaps, as `search` does."""
-    kept = []
+    everything = [(r, p) for r in recordings for p in r["passages"]]
+    scores, kept = score(everything), []
     for i in np.argsort(-scores, kind="stable"):
-        p = passages[i]
-        if scores[i] > 0 and all(p["start"] >= k["end"] or k["start"] >= p["end"] for k in kept):
-            kept.append(p)
+        r, p = everything[i]
+        if scores[i] > 0 and all(r["name"] != k["recording"] or p["start"] >= k["end"] or k["start"] >= p["end"] for k in kept):
+            kept.append({"recording": r["name"], "start": p["start"], "end": p["end"]})
         if len(kept) == top:
             break
     return kept
@@ -54,16 +55,18 @@ def main():
 
     folders = {p.parent.name for p in Path(args.library).glob("*/vectors.npy")}
     embedder = Embedder()
+    library.refresh(args.library, SIZE, lambda: embedder)
     methods = {
-        "keywords": lambda q, r: by_score(bm25(q, [p["text"] for p in r["passages"]]), r["passages"]),
-        "meaning": lambda q, r: by_score(r["vectors"] @ embedder.query(q), r["passages"]),
-        "search": lambda q, r: search(q, [r], embedder, top=3),
+        "keywords": lambda q, rs: by_score(lambda all: bm25(q, [searchable(p) for _, p in all]), rs),
+        "meaning": lambda q, rs: by_score(lambda _: np.concatenate([r["vectors"] for r in rs]) @ embedder.query(q), rs),
+        "search": lambda q, rs: search(q, rs, embedder, top=3),
     }
     if args.reader:
         model = reader.Reader(reader.find(download=True))
-        methods["reader"] = lambda q, r: search(q, [r], embedder, top=3, reader=model)
+        methods["reader"] = lambda q, rs: search(q, rs, embedder, top=3, reader=model)
     tally = {m: [0] * 4 for m in methods}
-    loaded, total, whole, course = {}, 0, None, [0] * 4
+    loaded, total = {}, 0
+    whole = library.load(args.library) if args.course else None
     for q in json.loads(QUESTIONS.read_text()):
         if q["set"] != args.set:
             continue
@@ -75,16 +78,12 @@ def main():
             loaded[n] = library.load(args.library, match[0])[0]
         total += 1
         for name, method in methods.items():
-            starts = [r["start"] for r in method(q["question"], loaded[n])]
+            starts = [h["start"] if h["recording"] == loaded[n]["name"] else -99 for h in method(q["question"], whole or [loaded[n]])]
             add_up(tally[name], starts, q)
             if args.misses and name == "search" and not (starts and is_right(starts[0], q, judged=True)):
                 print(f"L{n} {q['question']!r}: want {[clock(a) for a in q['answer_starts']]}, got {[clock(s) for s in starts]}")
-        if args.course:
-            whole = library.load(args.library) if whole is None else whole
-            hits = search(q["question"], whole, embedder, top=3)
-            add_up(course, [h["start"] if h["recording"] == loaded[n]["name"] else -99 for h in hits], q)
     print(f"{args.set}, {total} questions")
-    for name, row in [*tally.items(), *([("course", course)] if args.course else [])]:
+    for name, row in tally.items():
         print(f"  {name:10} first {row[0]:2}  top three {row[1]:2}   judged: first {row[2]:2}  top three {row[3]:2}")
 
 
