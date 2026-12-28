@@ -618,6 +618,7 @@ function heading() {                                          // the course's na
       try {
         let list = everything; for (const r of course) list = await source.move(r, to);
         chosen = to; keep(); shelve(list); contents(); draw();
+        if (awaited.on) await expect(true);  // keep new downloads in the renamed course
       } catch { contents(); }
     });
   };
