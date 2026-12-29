@@ -30,6 +30,11 @@ jobs:
             sudo timeout 90 apt-get update && sudo timeout 180 apt-get install -y ffmpeg && exit
           done
           exit 1
+      - if: runner.os == 'Linux' && matrix.python == '3.13'
+        name: Install Chromium for upload and download workflow regressions
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
       - run: pytest -q
 
   # The whole thing on a Mac: speak, record, transcribe, read the slide, search.

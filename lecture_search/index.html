@@ -778,8 +778,9 @@ addEventListener("dragover", e => { if (files(e)) e.preventDefault(); });
 addEventListener("drop", e => { if (!files(e)) return; e.preventDefault(); over = 0; document.body.classList.remove("drop"); add(e.dataTransfer.files); });
 
 async function add(list) {
+  const destination = chosen;                                 // the course for this entire file selection
   for (const f of [...list]) {
-    const u = { key: "u" + uploads.length, title: f.name.replace(/\.[^.]+$/, ""), step: "Copying", at: 0, total: f.size, share: true, course: chosen };
+    const u = { key: "u" + uploads.length, title: f.name.replace(/\.[^.]+$/, ""), step: "Copying", at: 0, total: f.size, share: true, course: destination };
     uploads.push(u);
     if (f.type && !/^(audio|video)\//.test(f.type)) { u.error = "This isn't a sound or video file"; show(); continue; }
     show();
