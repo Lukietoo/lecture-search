@@ -1,7 +1,6 @@
 """The recordings being served, and a queue that adds new ones in the background."""
 import filecmp
 import json
-import os
 import queue
 import re
 import shutil
@@ -151,18 +150,21 @@ class Shelf:
             self.jobs.append({"id": len(self.jobs), "title": file.stem, "step": "", "at": 0, "total": 0, "done": False, "error": plain(e)})
 
     def take(self, file):
+        course = self.course_for_downloads
         size = file.stat().st_size
         copies = [p for p in self.uploads.iterdir() if p.stat().st_size == size] if self.uploads.is_dir() else []
         if any(filecmp.cmp(file, p, shallow=False) for p in copies):
             return
         path, draft = self.place(file.name)
-        draft.unlink()
+        # Overwriting a hard-linked download would silently change the recording
+        # under its existing transcript. Publish an independent copy only when complete.
         try:
-            os.link(file, draft)  # takes no extra space, and deleting the download later doesn't matter
+            shutil.copyfile(file, draft)
+            draft.replace(path)
         except OSError:
-            shutil.copy(file, draft)
-        draft.replace(path)
-        library.set_course(library.folder_for(self.root, path), self.course_for_downloads)
+            draft.unlink(missing_ok=True)
+            raise
+        library.set_course(library.folder_for(self.root, path), course)
         self.start(path)
 
     def start(self, path, source=None):

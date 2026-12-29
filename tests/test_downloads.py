@@ -68,3 +68,34 @@ def test_a_download_joins_the_course_once_and_the_file_stays(tmp_path):
     (inbox / "Lecture 12.mp4").unlink()
     assert (root / "_recordings" / "Lecture 12.mp4").read_bytes() == b"lecture"
     assert library.course_of(shelf.recordings[0]["folder"]) == "Math 54"
+
+
+def test_rewriting_a_download_does_not_change_the_library_copy(tmp_path):
+    source = tmp_path / "Lecture 1.mp4"
+    source.write_bytes(b"original")
+    shelf = Shelf([], FakeEmbedder(), tmp_path / "library", fake_process)
+    shelf.take(source)
+    settle(shelf)
+    source.write_bytes(b"replacement")
+    assert (shelf.uploads / source.name).read_bytes() == b"original"
+    shelf.take(source)
+    settle(shelf)
+    assert (shelf.uploads / "Lecture 1 2.mp4").read_bytes() == b"replacement"
+
+
+def test_failed_copy_leaves_the_name_free_to_retry(tmp_path, monkeypatch):
+    def interrupted(source, destination):
+        destination.write_bytes(b"partial")
+        raise OSError("disk full")
+
+    source = tmp_path / "Lecture 1.mp4"
+    source.write_bytes(b"original")
+    shelf = Shelf([], FakeEmbedder(), tmp_path / "library", fake_process)
+    with monkeypatch.context() as m:
+        m.setattr("lecture_search.shelf.shutil.copyfile", interrupted)
+        shelf.downloaded(source)
+    assert shelf.jobs[0]["error"] == "disk full"
+    assert not list(shelf.uploads.iterdir())
+    shelf.take(source)
+    settle(shelf)
+    assert (shelf.uploads / source.name).read_bytes() == b"original"
