@@ -114,7 +114,7 @@ def test_lecture_2_comes_before_lecture_14():
 
 @pytest.mark.parametrize("header,expected", [
     (None, None), ("bytes=-", None), ("bytes=0-", (0, 99)), ("bytes=10-19", (10, 19)),
-    ("bytes=90-500", (90, 99)), ("bytes=-10", (90, 99)), ("nonsense", None)])
+    ("bytes=90-500", (90, 99)), ("bytes=-10", (90, 99)), ("nonsense", None), ("bytes=10-5", None)])
 def test_byte_range(header, expected):
     assert byte_range(header, 100) == expected
 
@@ -140,6 +140,9 @@ def test_add_load_and_serve(tmp_path):
         request = urllib.request.Request(base + "/media/my-talk", headers={"Range": "bytes=10-14"})
         with urllib.request.urlopen(request) as r:
             assert r.status == 206 and r.read() == bytes([10, 11, 12, 13, 14])
+        backwards = urllib.request.Request(base + "/media/my-talk", headers={"Range": "bytes=10-5"})
+        with urllib.request.urlopen(backwards) as r:  # an invalid range is ignored
+            assert r.status == 200 and r.read() == bytes(range(100))
         assert urllib.request.urlopen(base + "/files/my-talk/sheet.jpg").read() == b"jpg"
         for bad in ("/etc/passwd", "/media/nope", "/files/my-talk/transcript.json", "/files/my-talk/..%2F..%2Fx.jpg"):
             with pytest.raises(urllib.error.HTTPError):
