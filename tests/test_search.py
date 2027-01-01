@@ -210,3 +210,41 @@ def test_a_reader_can_change_the_order_but_not_past_a_clear_winner():
     read = search("dog barks", close, embedder, top=5, reader=reader)
     assert reader.seen == [r["text"] for r in plain]
     assert read[0]["text"] == plain[5]["text"] and len(read) == 5
+
+
+class Unreachable:
+    """fastembed when it can't download the model."""
+
+    @staticmethod
+    def list_supported_models():
+        return []
+
+    @staticmethod
+    def add_custom_model(*args, **kwargs):
+        pass
+
+    def __init__(self, name):
+        raise ValueError(f"Could not load model {name} from any source.")
+
+
+def test_no_internet_for_the_search_model_is_one_plain_line(tmp_path, monkeypatch):
+    import fastembed
+
+    from lecture_search import cli
+    monkeypatch.setattr(fastembed, "TextEmbedding", Unreachable)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/" + name)  # ffmpeg isn't what's tested
+    with pytest.raises(SystemExit, match="needs an internet connection") as e:
+        cli.main(["--library", str(tmp_path), "open", "--no-browser"])
+    assert "from any source" in str(e.value)
+
+
+def test_no_internet_for_the_word_table_is_one_plain_line(monkeypatch):
+    import huggingface_hub
+
+    from lecture_search.wordtable import WORDS, WordTable
+
+    def snapshot_download(name, allow_patterns, local_files_only=False):
+        raise FileNotFoundError("not here") if local_files_only else ConnectionError("proxy said no")
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot_download)
+    with pytest.raises(SystemExit, match=f"{WORDS}.*internet connection.*\\nproxy said no"):
+        WordTable()
