@@ -21,6 +21,8 @@ def byte_range(header, size):
     first, last = match.groups()
     if first == "":
         return max(size - int(last), 0), size - 1
+    if last and int(last) < int(first):
+        return None  # not a valid range, so send the whole file, as RFC 9110 says
     return int(first), min(int(last), size - 1) if last else size - 1
 
 
