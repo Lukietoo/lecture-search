@@ -27,7 +27,10 @@ class WordTable:
             except FileNotFoundError:
                 missing = True
             if missing:
-                folder = snapshot_download(WORDS, allow_patterns=files)
+                try:
+                    folder = snapshot_download(WORDS, allow_patterns=files)
+                except Exception as e:  # no internet, a proxy, a firewall: all mean it can't be had now
+                    raise fetch_failed(WORDS, e) from None
         self.tokenizer = Tokenizer.from_file(str(Path(folder) / "tokenizer.json"))
         self.tokenizer.no_truncation()
         self.tokenizer.no_padding()
@@ -68,8 +71,17 @@ class QuestionTable(WordTable):
     def passages(self, recording):
         if self.model is None:
             from fastembed import TextEmbedding
-            self.model = TextEmbedding(SMALL)
+            try:
+                self.model = TextEmbedding(SMALL)
+            except ValueError as e:  # fastembed's answer when no source could be reached
+                raise fetch_failed(SMALL, e) from None
         return np.array(list(self.model.embed([p["text"] for p in recording["passages"]])), dtype=np.float32) @ self.turn
+
+
+def fetch_failed(name, error):
+    """One plain line instead of a traceback when a model can't be downloaded."""
+    return SystemExit(f"Could not get the model {name}. The first run downloads it from Hugging Face, "
+                      f"so it needs an internet connection once.\n{error}")
 
 
 def tensor(path, name):

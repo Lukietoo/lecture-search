@@ -6,7 +6,7 @@ from collections import Counter
 import numpy as np
 
 from .reader import CHOICES, WEIGHT
-from .wordtable import WordTable
+from .wordtable import WordTable, fetch_failed
 
 MODEL, SIZE = "Snowflake/snowflake-arctic-embed-m-v2.0", 768  # Apache 2.0, a 311 MB download
 QUERY_PREFIX = "query: "
@@ -56,7 +56,10 @@ class Embedder:
         if MODEL not in {m["model"] for m in TextEmbedding.list_supported_models()}:
             TextEmbedding.add_custom_model(MODEL, pooling=PoolingType.CLS, normalization=True, sources=ModelSource(hf=MODEL),
                                            dim=SIZE, model_file="onnx/model_int8.onnx", size_in_gb=0.31)
-        self.model = TextEmbedding(MODEL)
+        try:
+            self.model = TextEmbedding(MODEL)
+        except ValueError as e:  # fastembed's answer when no source could be reached
+            raise fetch_failed(f"{MODEL} (311 MB)", e) from None
         self.table = WordTable()
 
     def documents(self, texts):
